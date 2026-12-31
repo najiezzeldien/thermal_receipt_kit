@@ -1,0 +1,56 @@
+name: Deploy Live Studio Demo (WebAssembly)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "lib/**"
+      - "example/**"
+      - "pubspec.yaml"
+      - ".github/workflows/deploy_demo.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build_wasm_demo:
+    name: Build Flutter WebAssembly Studio
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Install dependencies
+        run: |
+          flutter pub get
+          cd example && flutter pub get
+      - name: Build example Studio for WebAssembly
+        working-directory: example
+        run: flutter build web --release --wasm --base-href "/thermal_receipt_kit/"
+      - name: Configure SPA fallback
+        run: cp example/build/web/index.html example/build/web/404.html
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: example/build/web
+
+  deploy_pages:
+    name: Deploy to GitHub Pages
+    needs: build_wasm_demo
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
