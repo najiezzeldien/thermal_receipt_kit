@@ -225,7 +225,7 @@ Try the live **Flutter WebAssembly (`--wasm`)** studio directly in your browser 
 
 * **Live Interactive Demo**: [najiezzeldien.github.io/thermal_receipt_kit](https://najiezzeldien.github.io/thermal_receipt_kit/)
 
-Or run the bilingual (`AR` RTL / `EN` LTR) studio locally from [`example/`](example/):
+Or run the bilingual (`AR` RTL / `EN` LTR) studio locally from [`example/`](https://github.com/najiezzeldien/thermal_receipt_kit/tree/main/example):
 
 ```sh
 cd example
@@ -253,10 +253,10 @@ Need commercial receipt template packs, multi-printer kitchen/cashier routing, Z
 
 ## Contributing
 
-Community contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) before submitting a Pull Request to [`github.com/najiezzeldien/thermal_receipt_kit`](https://github.com/najiezzeldien/thermal_receipt_kit).
+Community contributions are welcome! Please read [CONTRIBUTING.md](https://github.com/najiezzeldien/thermal_receipt_kit/blob/main/CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](https://github.com/najiezzeldien/thermal_receipt_kit/blob/main/CODE_OF_CONDUCT.md) before submitting a Pull Request to [`github.com/najiezzeldien/thermal_receipt_kit`](https://github.com/najiezzeldien/thermal_receipt_kit).
 
 ## License & Attribution
 
 Copyright 2026 **Naji Ezzeldien** (`@najiezzeldien`).
 
-Licensed under the **Apache License, Version 2.0** — free for commercial and open-source use while preserving author copyright and [`NOTICE`](NOTICE) attribution. See [LICENSE](LICENSE) for full terms.
+Licensed under the **Apache License, Version 2.0** — free for commercial and open-source use while preserving author copyright and [`NOTICE`](https://github.com/najiezzeldien/thermal_receipt_kit/blob/main/NOTICE) attribution. See [LICENSE](https://github.com/najiezzeldien/thermal_receipt_kit/blob/main/LICENSE) for full terms.
