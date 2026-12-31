@@ -59,13 +59,33 @@ class PaperRollSpec {
     verticalPaddingPx: 20,
   );
 
+  /// High-resolution `58 mm` thermal roll (`576 px` at `300 DPI`, `72` bytes/row).
+  static const PaperRollSpec mm58Dpi300 = PaperRollSpec.custom(
+    width: PaperRollWidth.mm58,
+    printableWidthPx: 576,
+    dpi: 300,
+    horizontalMarginPx: 14,
+    verticalPaddingPx: 18,
+  );
+
+  /// High-resolution `80 mm` thermal roll (`832 px` at `300 DPI`, `104` bytes/row).
+  static const PaperRollSpec mm80Dpi300 = PaperRollSpec.custom(
+    width: PaperRollWidth.mm80,
+    printableWidthPx: 832,
+    dpi: 300,
+    horizontalMarginPx: 20,
+    verticalPaddingPx: 22,
+  );
+
   /// Deserializes a [PaperRollSpec] from a JSON map.
   factory PaperRollSpec.fromJson(Map<String, Object?> json) {
     final presetName = json['preset']?.toString();
     final base = switch (presetName) {
       'mm58' => mm58,
+      'mm58Dpi300' => mm58Dpi300,
       'mm72' => mm72,
       'mm80' => mm80,
+      'mm80Dpi300' => mm80Dpi300,
       'mm112' => mm112,
       _ => null,
     };

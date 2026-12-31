@@ -14,7 +14,7 @@ class ExampleLocalizationsEn extends ExampleLocalizations {
 
   @override
   String get appSubtitle =>
-      'Codepage-free LTR / RTL / Dual-Language BiDi & chunked ESC/POS engine';
+      'Codepage-free LTR / RTL / Dual-Language BiDi & chunked ESC/POS workbench';
 
   @override
   String get switchLanguageLabel => 'العربية';
@@ -38,7 +38,7 @@ class ExampleLocalizationsEn extends ExampleLocalizations {
   String get paperRollLabel => 'Paper Roll';
 
   @override
-  String get renderModeLabel => '1-Bit Thermal Simulation';
+  String get renderModeLabel => '1-Bit Thermal Dots';
 
   @override
   String get ditheringLabel => 'Halftoning';
@@ -47,7 +47,43 @@ class ExampleLocalizationsEn extends ExampleLocalizations {
   String get cutModeLabel => 'Cutter';
 
   @override
+  String get simulateFailoverLabel => 'Simulate LAN Failure';
+
+  @override
+  String get exportPngButton => 'PNG Loupe';
+
+  @override
   String get simulatePrintButton => 'Spool ESC/POS Job';
+
+  @override
+  String stageBadgeTemplate(
+    String mm,
+    String width,
+    String height,
+    String dpi,
+  ) {
+    return '$mm • $width x $height dots @ $dpi DPI';
+  }
+
+  @override
+  String get zoomHintLabel =>
+      'Pinch or scroll to zoom 4x into 1-bit thermal dots';
+
+  @override
+  String get protocolVerifiedTitle => 'ESC/POS Protocol & Raster Diagnostics';
+
+  @override
+  String get protocolInitOk => 'ESC @ Init OK';
+
+  @override
+  String protocolBandsTemplate(String bands, String bytes) {
+    return '$bands GS v 0 Bands ($bytes B)';
+  }
+
+  @override
+  String protocolCutTemplate(String mode) {
+    return 'Cut: $mode';
+  }
 
   @override
   String get tlvInspectorTitle => 'Live UTF-8 TLV QR Inspector (Tags 1-5)';
@@ -73,18 +109,31 @@ class ExampleLocalizationsEn extends ExampleLocalizations {
 
   @override
   String telemetryDimensions(String width, String height) {
-    return 'Canvas: $width x $height px';
+    return '$width x $height px';
   }
 
   @override
   String telemetryEscPos(String bytes, String bands) {
-    return 'ESC/POS: $bytes B ($bands bands)';
+    return '$bytes B • $bands bands';
   }
 
   @override
   String spoolSuccessToast(String bytes, String frames, String transport) {
-    return 'Transmitted $bytes bytes across $frames MTU frames via $transport';
+    return 'Spooler OK: $bytes B in $frames frames -> $transport';
   }
+
+  @override
+  String spoolFailoverToast(String bytes, String frames, String transport) {
+    return 'Failover OK: LAN offline -> rerouted $bytes B ($frames frames) to $transport';
+  }
+
+  @override
+  String pngDialogTitle(String bytes) {
+    return '1:1 Exported PNG Thermal Snapshot ($bytes B)';
+  }
+
+  @override
+  String get closeButton => 'Close';
 
   @override
   String get invalidJsonBanner =>

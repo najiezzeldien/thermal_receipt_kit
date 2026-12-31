@@ -290,7 +290,7 @@ abstract final class DemoReceipts {
             )
             ..divider(style: ReceiptDividerStyle.dotted)
             ..text(
-              'إيصال عربي كامل المحاذاة من اليمين إلى اليسار مع أرقام غربية قياسية 0123456789.',
+              'إيصال عربي كامل المحاذاة من اليمين إلى اليسار بالأرقام القياسية (0123456789)',
               direction: TextDirection.rtl,
               align: ReceiptTextAlign.start,
             )

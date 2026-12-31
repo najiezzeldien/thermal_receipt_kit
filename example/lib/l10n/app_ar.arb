@@ -1,18 +1,45 @@
 {
   "@@locale": "ar",
   "appTitle": "استوديو thermal_receipt_kit",
-  "appSubtitle": "محرك الطباعة الحرارية العالمي ثنائي الاتجاه EN/AR/BiDi ومولد ESC/POS المجزأ",
+  "appSubtitle": "منصة الطباعة الحرارية العالمية ثنائية الاتجاه EN/AR/BiDi ومولد ESC/POS المجزأ",
   "switchLanguageLabel": "English",
   "toggleThemeTooltip": "تبديل الوضع الفاتح / الداكن",
   "tabBidiPos": "فاتورة BiDi مزدوجة",
   "tabTlvInvoice": "الضريبة وTLV QR",
   "tabGlobalUnicode": "لغات Unicode العالمية",
   "tabJsonPlayground": "ملعب JSON وESC/POS",
-  "paperRollLabel": "عرض الورق",
-  "renderModeLabel": "محاكاة النقاط الحرارية 1-بت",
-  "ditheringLabel": "خوارزمية التنقيط",
-  "cutModeLabel": "قص الورق",
-  "simulatePrintButton": "إرسال أمر طباعة ESC/POS",
+  "paperRollLabel": "مقاس الورق",
+  "renderModeLabel": "نقاط حرارية 1-بت",
+  "ditheringLabel": "التنقيط",
+  "cutModeLabel": "القص",
+  "simulateFailoverLabel": "محاكاة انقطاع LAN",
+  "exportPngButton": "عدسة PNG",
+  "simulatePrintButton": "إرسال أمر ESC/POS",
+  "stageBadgeTemplate": "ورق {mm} • {width} × {height} نقطة • الدقة {dpi}",
+  "@stageBadgeTemplate": {
+    "placeholders": {
+      "mm": { "type": "String" },
+      "width": { "type": "String" },
+      "height": { "type": "String" },
+      "dpi": { "type": "String" }
+    }
+  },
+  "zoomHintLabel": "قرّب حتى 4x لفحص النقاط الحرارية الأحادية ووحدات QR",
+  "protocolVerifiedTitle": "تشخيص بروتوكول ESC/POS والشرائح الحرارية",
+  "protocolInitOk": "تهيئة ESC @ سليمة",
+  "protocolBandsTemplate": "{bands} شرائح GS v 0 ({bytes} بايت)",
+  "@protocolBandsTemplate": {
+    "placeholders": {
+      "bands": { "type": "String" },
+      "bytes": { "type": "String" }
+    }
+  },
+  "protocolCutTemplate": "القص: {mode}",
+  "@protocolCutTemplate": {
+    "placeholders": {
+      "mode": { "type": "String" }
+    }
+  },
   "tlvInspectorTitle": "فاحص حقول UTF-8 TLV QR الحي (Tags 1-5)",
   "currencyModeLabel": "قاعدة العملة",
   "qtyStepperLabel": "كمية القهوة المختصة",
@@ -20,21 +47,21 @@
   "applyJsonButton": "تطبيق JSON",
   "resetJsonButton": "استعادة النموذج",
   "hexInspectorTitle": "ترويسة وخاتمة أوامر ESC/POS المترجمة (Hex)",
-  "telemetryDimensions": "الأبعاد: {width} × {height} بكسل",
+  "telemetryDimensions": "{width} × {height} بكسل",
   "@telemetryDimensions": {
     "placeholders": {
       "width": { "type": "String" },
       "height": { "type": "String" }
     }
   },
-  "telemetryEscPos": "حجم ESC/POS: {bytes} بايت ({bands} شرائح)",
+  "telemetryEscPos": "{bytes} بايت • {bands} شرائح",
   "@telemetryEscPos": {
     "placeholders": {
       "bytes": { "type": "String" },
       "bands": { "type": "String" }
     }
   },
-  "spoolSuccessToast": "تم إرسال {bytes} بايت عبر {frames} إطار MTU إلى {transport}",
+  "spoolSuccessToast": "نجحت الطباعة: {bytes} بايت عبر {frames} إطار -> {transport}",
   "@spoolSuccessToast": {
     "placeholders": {
       "bytes": { "type": "String" },
@@ -42,5 +69,20 @@
       "transport": { "type": "String" }
     }
   },
+  "spoolFailoverToast": "نجح التحويل الاحتياطي: تعطل LAN -> تحويل {bytes} بايت ({frames} إطار) إلى {transport}",
+  "@spoolFailoverToast": {
+    "placeholders": {
+      "bytes": { "type": "String" },
+      "frames": { "type": "String" },
+      "transport": { "type": "String" }
+    }
+  },
+  "pngDialogTitle": "لقطة PNG الحرارية المطابقة 1:1 ({bytes} بايت)",
+  "@pngDialogTitle": {
+    "placeholders": {
+      "bytes": { "type": "String" }
+    }
+  },
+  "closeButton": "إغلاق",
   "invalidJsonBanner": "صيغة JSON غير صالحة — صحّح الصيغة لتحديث المعاينة الحية."
 }

@@ -1,7 +1,7 @@
 {
   "@@locale": "en",
   "appTitle": "thermal_receipt_kit Studio",
-  "appSubtitle": "Codepage-free LTR / RTL / Dual-Language BiDi & chunked ESC/POS engine",
+  "appSubtitle": "Codepage-free LTR / RTL / Dual-Language BiDi & chunked ESC/POS workbench",
   "switchLanguageLabel": "العربية",
   "toggleThemeTooltip": "Toggle light / dark theme",
   "tabBidiPos": "BiDi POS Receipt",
@@ -9,10 +9,37 @@
   "tabGlobalUnicode": "Global Unicode",
   "tabJsonPlayground": "JSON & ESC/POS",
   "paperRollLabel": "Paper Roll",
-  "renderModeLabel": "1-Bit Thermal Simulation",
+  "renderModeLabel": "1-Bit Thermal Dots",
   "ditheringLabel": "Halftoning",
   "cutModeLabel": "Cutter",
+  "simulateFailoverLabel": "Simulate LAN Failure",
+  "exportPngButton": "PNG Loupe",
   "simulatePrintButton": "Spool ESC/POS Job",
+  "stageBadgeTemplate": "{mm} • {width} x {height} dots @ {dpi} DPI",
+  "@stageBadgeTemplate": {
+    "placeholders": {
+      "mm": { "type": "String" },
+      "width": { "type": "String" },
+      "height": { "type": "String" },
+      "dpi": { "type": "String" }
+    }
+  },
+  "zoomHintLabel": "Pinch or scroll to zoom 4x into 1-bit thermal dots",
+  "protocolVerifiedTitle": "ESC/POS Protocol & Raster Diagnostics",
+  "protocolInitOk": "ESC @ Init OK",
+  "protocolBandsTemplate": "{bands} GS v 0 Bands ({bytes} B)",
+  "@protocolBandsTemplate": {
+    "placeholders": {
+      "bands": { "type": "String" },
+      "bytes": { "type": "String" }
+    }
+  },
+  "protocolCutTemplate": "Cut: {mode}",
+  "@protocolCutTemplate": {
+    "placeholders": {
+      "mode": { "type": "String" }
+    }
+  },
   "tlvInspectorTitle": "Live UTF-8 TLV QR Inspector (Tags 1-5)",
   "currencyModeLabel": "Currency Rule",
   "qtyStepperLabel": "Specialty Coffee Qty",
@@ -20,21 +47,21 @@
   "applyJsonButton": "Apply JSON",
   "resetJsonButton": "Reset Sample",
   "hexInspectorTitle": "Compiled ESC/POS Command Header & Tail (Hex)",
-  "telemetryDimensions": "Canvas: {width} x {height} px",
+  "telemetryDimensions": "{width} x {height} px",
   "@telemetryDimensions": {
     "placeholders": {
       "width": { "type": "String" },
       "height": { "type": "String" }
     }
   },
-  "telemetryEscPos": "ESC/POS: {bytes} B ({bands} bands)",
+  "telemetryEscPos": "{bytes} B • {bands} bands",
   "@telemetryEscPos": {
     "placeholders": {
       "bytes": { "type": "String" },
       "bands": { "type": "String" }
     }
   },
-  "spoolSuccessToast": "Transmitted {bytes} bytes across {frames} MTU frames via {transport}",
+  "spoolSuccessToast": "Spooler OK: {bytes} B in {frames} frames -> {transport}",
   "@spoolSuccessToast": {
     "placeholders": {
       "bytes": { "type": "String" },
@@ -42,5 +69,20 @@
       "transport": { "type": "String" }
     }
   },
+  "spoolFailoverToast": "Failover OK: LAN offline -> rerouted {bytes} B ({frames} frames) to {transport}",
+  "@spoolFailoverToast": {
+    "placeholders": {
+      "bytes": { "type": "String" },
+      "frames": { "type": "String" },
+      "transport": { "type": "String" }
+    }
+  },
+  "pngDialogTitle": "1:1 Exported PNG Thermal Snapshot ({bytes} B)",
+  "@pngDialogTitle": {
+    "placeholders": {
+      "bytes": { "type": "String" }
+    }
+  },
+  "closeButton": "Close",
   "invalidJsonBanner": "Invalid JSON schema — fix syntax to update live preview."
 }

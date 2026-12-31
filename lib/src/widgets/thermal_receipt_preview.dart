@@ -22,6 +22,8 @@ class ThermalReceiptPreview extends StatefulWidget {
     this.showSerratedEdges = true,
     this.maxDisplayWidth = 440.0,
     this.elevationShadow = true,
+    this.enableInteractiveZoom = false,
+    this.maxZoomScale = 4.0,
     this.renderer = const ReceiptCanvasRenderer(),
   });
 
@@ -48,6 +50,13 @@ class ThermalReceiptPreview extends StatefulWidget {
 
   /// Whether a subtle drop shadow frames the paper roll against the host surface.
   final bool elevationShadow;
+
+  /// Whether pinch-to-zoom and wheel-zoom inspection up to [maxZoomScale] is
+  /// enabled around the rendered receipt roll.
+  final bool enableInteractiveZoom;
+
+  /// Maximum interactive zoom factor when [enableInteractiveZoom] is `true`.
+  final double maxZoomScale;
 
   /// Renderer used to measure and paint [document].
   final ReceiptCanvasRenderer renderer;
@@ -154,7 +163,7 @@ class _ThermalReceiptPreviewState extends State<ThermalReceiptPreview> {
               ? boundedMax
               : widget.maxDisplayWidth;
 
-          return Center(
+          final paperCard = Center(
             child: SizedBox(
               width: rollWidth,
               child: DecoratedBox(
@@ -162,9 +171,9 @@ class _ThermalReceiptPreviewState extends State<ThermalReceiptPreview> {
                   boxShadow: widget.elevationShadow
                       ? const <BoxShadow>[
                           BoxShadow(
-                            color: Color(0x22000000),
-                            blurRadius: 18,
-                            offset: Offset(0, 8),
+                            color: Color(0x24000000),
+                            blurRadius: 22,
+                            offset: Offset(0, 10),
                           ),
                         ]
                       : const <BoxShadow>[],
@@ -190,6 +199,15 @@ class _ThermalReceiptPreviewState extends State<ThermalReceiptPreview> {
                 ),
               ),
             ),
+          );
+
+          if (!widget.enableInteractiveZoom) {
+            return paperCard;
+          }
+          return InteractiveViewer(
+            minScale: 1.0,
+            maxScale: widget.maxZoomScale,
+            child: paperCard,
           );
         },
       ),

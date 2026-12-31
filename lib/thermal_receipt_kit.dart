@@ -36,6 +36,7 @@ export 'src/core/western_digits_normalizer.dart';
 export 'src/escpos/cash_drawer_pin.dart';
 export 'src/escpos/esc_pos_encoder.dart';
 export 'src/escpos/esc_pos_print_options.dart';
+export 'src/escpos/esc_pos_stream_inspection.dart';
 export 'src/escpos/paper_cut_mode.dart';
 export 'src/localization/thermal_receipt_localizations.dart';
 export 'src/localization/thermal_receipt_localizations_delegate.dart';

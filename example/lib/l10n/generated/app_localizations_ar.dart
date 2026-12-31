@@ -14,7 +14,7 @@ class ExampleLocalizationsAr extends ExampleLocalizations {
 
   @override
   String get appSubtitle =>
-      'محرك الطباعة الحرارية العالمي ثنائي الاتجاه EN/AR/BiDi ومولد ESC/POS المجزأ';
+      'منصة الطباعة الحرارية العالمية ثنائية الاتجاه EN/AR/BiDi ومولد ESC/POS المجزأ';
 
   @override
   String get switchLanguageLabel => 'English';
@@ -35,19 +35,56 @@ class ExampleLocalizationsAr extends ExampleLocalizations {
   String get tabJsonPlayground => 'ملعب JSON وESC/POS';
 
   @override
-  String get paperRollLabel => 'عرض الورق';
+  String get paperRollLabel => 'مقاس الورق';
 
   @override
-  String get renderModeLabel => 'محاكاة النقاط الحرارية 1-بت';
+  String get renderModeLabel => 'نقاط حرارية 1-بت';
 
   @override
-  String get ditheringLabel => 'خوارزمية التنقيط';
+  String get ditheringLabel => 'التنقيط';
 
   @override
-  String get cutModeLabel => 'قص الورق';
+  String get cutModeLabel => 'القص';
 
   @override
-  String get simulatePrintButton => 'إرسال أمر طباعة ESC/POS';
+  String get simulateFailoverLabel => 'محاكاة انقطاع LAN';
+
+  @override
+  String get exportPngButton => 'عدسة PNG';
+
+  @override
+  String get simulatePrintButton => 'إرسال أمر ESC/POS';
+
+  @override
+  String stageBadgeTemplate(
+    String mm,
+    String width,
+    String height,
+    String dpi,
+  ) {
+    return 'ورق $mm • $width × $height نقطة • الدقة $dpi';
+  }
+
+  @override
+  String get zoomHintLabel =>
+      'قرّب حتى 4x لفحص النقاط الحرارية الأحادية ووحدات QR';
+
+  @override
+  String get protocolVerifiedTitle =>
+      'تشخيص بروتوكول ESC/POS والشرائح الحرارية';
+
+  @override
+  String get protocolInitOk => 'تهيئة ESC @ سليمة';
+
+  @override
+  String protocolBandsTemplate(String bands, String bytes) {
+    return '$bands شرائح GS v 0 ($bytes بايت)';
+  }
+
+  @override
+  String protocolCutTemplate(String mode) {
+    return 'القص: $mode';
+  }
 
   @override
   String get tlvInspectorTitle => 'فاحص حقول UTF-8 TLV QR الحي (Tags 1-5)';
@@ -72,18 +109,31 @@ class ExampleLocalizationsAr extends ExampleLocalizations {
 
   @override
   String telemetryDimensions(String width, String height) {
-    return 'الأبعاد: $width × $height بكسل';
+    return '$width × $height بكسل';
   }
 
   @override
   String telemetryEscPos(String bytes, String bands) {
-    return 'حجم ESC/POS: $bytes بايت ($bands شرائح)';
+    return '$bytes بايت • $bands شرائح';
   }
 
   @override
   String spoolSuccessToast(String bytes, String frames, String transport) {
-    return 'تم إرسال $bytes بايت عبر $frames إطار MTU إلى $transport';
+    return 'نجحت الطباعة: $bytes بايت عبر $frames إطار -> $transport';
   }
+
+  @override
+  String spoolFailoverToast(String bytes, String frames, String transport) {
+    return 'نجح التحويل الاحتياطي: تعطل LAN -> تحويل $bytes بايت ($frames إطار) إلى $transport';
+  }
+
+  @override
+  String pngDialogTitle(String bytes) {
+    return 'لقطة PNG الحرارية المطابقة 1:1 ($bytes بايت)';
+  }
+
+  @override
+  String get closeButton => 'إغلاق';
 
   @override
   String get invalidJsonBanner =>

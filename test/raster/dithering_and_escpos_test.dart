@@ -164,6 +164,30 @@ void main() {
 
       // Saving 100 * 72 + 8 - 3 = 7205 bytes on the blank first 100-row band!
       expect(uncompressed.length - compressed.length, (100 * stride) + 8 - 3);
+
+      // Bit-for-bit ESC/POS round-trip protocol reconstruction proof:
+      final inspectedFull = EscPosEncoder.inspectStream(
+        uncompressed,
+        reconstructRaster: true,
+      );
+      expect(inspectedFull.hasInitializeCommand, isTrue);
+      expect(inspectedFull.rasterBandCount, 2);
+      expect(inspectedFull.rasterWidthPx, 576);
+      expect(inspectedFull.rasterHeightPx, 200);
+      expect(inspectedFull.cutMode, PaperCutMode.partial);
+      expect(inspectedFull.reconstructedRaster!.packedBits, raster.packedBits);
+
+      final inspectedCompressed = EscPosEncoder.inspectStream(
+        compressed,
+        reconstructRaster: true,
+      );
+      expect(inspectedCompressed.rasterBandCount, 1);
+      expect(inspectedCompressed.compressedFeedBandCount, 1);
+      expect(inspectedCompressed.rasterHeightPx, 200);
+      expect(
+        inspectedCompressed.reconstructedRaster!.packedBits,
+        raster.packedBits,
+      );
     });
   });
 }

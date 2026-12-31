@@ -107,7 +107,7 @@ abstract class ExampleLocalizations {
   /// No description provided for @appSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Codepage-free LTR / RTL / Dual-Language BiDi & chunked ESC/POS engine'**
+  /// **'Codepage-free LTR / RTL / Dual-Language BiDi & chunked ESC/POS workbench'**
   String get appSubtitle;
 
   /// No description provided for @switchLanguageLabel.
@@ -155,7 +155,7 @@ abstract class ExampleLocalizations {
   /// No description provided for @renderModeLabel.
   ///
   /// In en, this message translates to:
-  /// **'1-Bit Thermal Simulation'**
+  /// **'1-Bit Thermal Dots'**
   String get renderModeLabel;
 
   /// No description provided for @ditheringLabel.
@@ -170,11 +170,59 @@ abstract class ExampleLocalizations {
   /// **'Cutter'**
   String get cutModeLabel;
 
+  /// No description provided for @simulateFailoverLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Simulate LAN Failure'**
+  String get simulateFailoverLabel;
+
+  /// No description provided for @exportPngButton.
+  ///
+  /// In en, this message translates to:
+  /// **'PNG Loupe'**
+  String get exportPngButton;
+
   /// No description provided for @simulatePrintButton.
   ///
   /// In en, this message translates to:
   /// **'Spool ESC/POS Job'**
   String get simulatePrintButton;
+
+  /// No description provided for @stageBadgeTemplate.
+  ///
+  /// In en, this message translates to:
+  /// **'{mm} • {width} x {height} dots @ {dpi} DPI'**
+  String stageBadgeTemplate(String mm, String width, String height, String dpi);
+
+  /// No description provided for @zoomHintLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Pinch or scroll to zoom 4x into 1-bit thermal dots'**
+  String get zoomHintLabel;
+
+  /// No description provided for @protocolVerifiedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'ESC/POS Protocol & Raster Diagnostics'**
+  String get protocolVerifiedTitle;
+
+  /// No description provided for @protocolInitOk.
+  ///
+  /// In en, this message translates to:
+  /// **'ESC @ Init OK'**
+  String get protocolInitOk;
+
+  /// No description provided for @protocolBandsTemplate.
+  ///
+  /// In en, this message translates to:
+  /// **'{bands} GS v 0 Bands ({bytes} B)'**
+  String protocolBandsTemplate(String bands, String bytes);
+
+  /// No description provided for @protocolCutTemplate.
+  ///
+  /// In en, this message translates to:
+  /// **'Cut: {mode}'**
+  String protocolCutTemplate(String mode);
 
   /// No description provided for @tlvInspectorTitle.
   ///
@@ -221,20 +269,38 @@ abstract class ExampleLocalizations {
   /// No description provided for @telemetryDimensions.
   ///
   /// In en, this message translates to:
-  /// **'Canvas: {width} x {height} px'**
+  /// **'{width} x {height} px'**
   String telemetryDimensions(String width, String height);
 
   /// No description provided for @telemetryEscPos.
   ///
   /// In en, this message translates to:
-  /// **'ESC/POS: {bytes} B ({bands} bands)'**
+  /// **'{bytes} B • {bands} bands'**
   String telemetryEscPos(String bytes, String bands);
 
   /// No description provided for @spoolSuccessToast.
   ///
   /// In en, this message translates to:
-  /// **'Transmitted {bytes} bytes across {frames} MTU frames via {transport}'**
+  /// **'Spooler OK: {bytes} B in {frames} frames -> {transport}'**
   String spoolSuccessToast(String bytes, String frames, String transport);
+
+  /// No description provided for @spoolFailoverToast.
+  ///
+  /// In en, this message translates to:
+  /// **'Failover OK: LAN offline -> rerouted {bytes} B ({frames} frames) to {transport}'**
+  String spoolFailoverToast(String bytes, String frames, String transport);
+
+  /// No description provided for @pngDialogTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'1:1 Exported PNG Thermal Snapshot ({bytes} B)'**
+  String pngDialogTitle(String bytes);
+
+  /// No description provided for @closeButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get closeButton;
 
   /// No description provided for @invalidJsonBanner.
   ///

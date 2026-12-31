@@ -1,12 +1,12 @@
 {
-    "name": "thermal_receipt_kit_example",
-    "short_name": "thermal_receipt_kit_example",
+    "name": "thermal_receipt_kit Studio",
+    "short_name": "Receipt Studio",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
-    "orientation": "portrait-primary",
+    "background_color": "#0B1120",
+    "theme_color": "#0F766E",
+    "description": "Codepage-free multilingual LTR/RTL/BiDi POS thermal receipt renderer and ESC/POS workbench.",
+    "orientation": "any",
     "prefer_related_applications": false,
     "icons": [
         {
