@@ -306,4 +306,41 @@ abstract final class DemoReceipts {
               heightPx: 52,
             ))
           .build();
+
+  /// Tab 4: Concise human-readable JSON Playground sample (without large binary
+  /// image Base64 blobs) so every node property is immediately legible and editable.
+  static ReceiptDocument buildJsonPlaygroundReceipt(PaperRollSpec paper) =>
+      (ReceiptDocumentBuilder(paper: paper)
+            ..badge('JSON-DRIVEN POS TEMPLATE')
+            ..heading('QAHWA & CO. • قهوة النخبة')
+            ..divider(style: ReceiptDividerStyle.doubleLine)
+            ..bidiRow(
+              leftText: '2x Flat White',
+              centerText: '36.00',
+              rightText: '2× فلات وايت',
+              bold: true,
+            )
+            ..bidiRow(
+              leftText: '1x Pistachio Croissant',
+              centerText: '18.00',
+              rightText: '1× كرواسون فستق',
+            )
+            ..divider(style: ReceiptDividerStyle.dashed)
+            ..keyValue(
+              label: 'TOTAL / الإجمالي',
+              value: '54.00 SAR',
+              bold: true,
+              inverted: true,
+            )
+            ..spacer(6)
+            ..tlvInvoiceQr(
+              sellerName: 'Qahwa & Co. قهوة النخبة',
+              taxNumber: '300123456700003',
+              timestampIsoUtc: '2026-12-31T12:00:00Z',
+              totalWithTax: '54.00',
+              taxAmount: '7.04',
+              moduleSizePx: 4,
+            )
+            ..barcode('JSON-2026-88', heightPx: 46))
+          .build();
 }

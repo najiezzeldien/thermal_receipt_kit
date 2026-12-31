@@ -146,12 +146,15 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
   @override
   void initState() {
     super.initState();
-    final initialDoc = DemoReceipts.buildBidiCafeReceipt(_paperSpec);
-    _jsonController = TextEditingController(
-      text: initialDoc.toJsonString(pretty: true),
+    final initialBidi = DemoReceipts.buildBidiCafeReceipt(_paperSpec);
+    final initialJsonSample = DemoReceipts.buildJsonPlaygroundReceipt(
+      _paperSpec,
     );
-    _customJsonDoc = initialDoc;
-    _memoizedActiveDocument = initialDoc;
+    _jsonController = TextEditingController(
+      text: initialJsonSample.toJsonString(pretty: true),
+    );
+    _customJsonDoc = initialJsonSample;
+    _memoizedActiveDocument = initialBidi;
     unawaited(_refreshRenderTelemetry());
   }
 
@@ -223,7 +226,7 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
   }
 
   void _resetJsonSample() {
-    final sample = DemoReceipts.buildBidiCafeReceipt(_paperSpec);
+    final sample = DemoReceipts.buildJsonPlaygroundReceipt(_paperSpec);
     _rebuildDocumentAndTelemetry(() {
       _customJsonDoc = sample;
       _jsonController.text = sample.toJsonString(pretty: true);
@@ -690,6 +693,7 @@ class _StudioResponsiveWorkspace extends StatelessWidget {
       }
 
       return ListView(
+        key: ValueKey<int>(selectedTab),
         padding: const EdgeInsets.all(12),
         children: <Widget>[stage, const SizedBox(height: 14), inspector],
       );
@@ -758,7 +762,7 @@ class _ThermalPaperDraftingStage extends StatelessWidget {
           document: document,
           simulateThermalDithering: simulateThermal,
           ditheringMode: ditheringMode,
-          enableInteractiveZoom: true,
+          enableInteractiveZoom: scrollable,
           maxDisplayWidth: document.paper.printableWidthPx <= 400 ? 310 : 420,
         ),
         const SizedBox(height: 12),

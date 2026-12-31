@@ -25,6 +25,20 @@ platforms:
   web:
   windows:
 
+screenshots:
+  - description: Dual-language BiDi 80mm POS tax invoice rendering English (LTR), prices, and Arabic (RTL) on one line with 1-bit Atkinson logo halftoning.
+    path: screenshots/01_bidi_pos_80mm.webp
+  - description: Compact 58mm handheld thermal paper roll wrapping multi-line BiDi columns above an inverted grand total band and UTF-8 TLV e-invoice QR.
+    path: screenshots/02_tlv_qr_barcode_58mm.webp
+  - description: Exact BigInt ReceiptDecimal SAR/LYD currency rules paired with a live UTF-8 Tag-Length-Value (Tags 1-5) Base64 QR inspector.
+    path: screenshots/03_exact_decimal_tlv.webp
+  - description: Codepage-free global Unicode canvas rendering English, Arabic, Japanese, Hindi, Turkish, Cyrillic, and EAN-13 barcode in Dark Mode.
+    path: screenshots/04_global_unicode_dark.webp
+  - description: Chunked ESC/POS GS v 0 raster band diagnostics, cutter controls, and live JSON ReceiptDocument schema playground.
+    path: screenshots/05_json_escpos_diagnostics.webp
+  - description: Full Arabic RTL POS studio workbench with mirrored navigation, Western numerals (0123456789), and 1-bit thermal dot simulation.
+    path: screenshots/06_arabic_rtl_workbench.webp
+
 environment:
   sdk: ^3.13.0
   flutter: ">=3.47.0"

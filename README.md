@@ -11,6 +11,12 @@ Codepage-free, multilingual (**English `LTR`**, **Arabic `RTL`**, **Dual-Languag
 
 Originally architected and maintained by **Naji Ezzeldien ([@najiezzeldien](https://github.com/najiezzeldien))**.
 
+| Dual-language BiDi 80mm POS | 58mm roll & UTF-8 TLV QR | Exact SAR/LYD & TLV inspector |
+| :---: | :---: | :---: |
+| ![Dual-language BiDi 80mm POS receipt](https://raw.githubusercontent.com/najiezzeldien/thermal_receipt_kit/main/screenshots/01_bidi_pos_80mm.webp) | ![Compact 58mm roll with TLV QR](https://raw.githubusercontent.com/najiezzeldien/thermal_receipt_kit/main/screenshots/02_tlv_qr_barcode_58mm.webp) | ![Exact SAR/LYD and UTF-8 TLV QR inspector](https://raw.githubusercontent.com/najiezzeldien/thermal_receipt_kit/main/screenshots/03_exact_decimal_tlv.webp) |
+| **Global Unicode (dark mode)** | **Live JSON & ESC/POS bands** | **Arabic RTL POS workbench** |
+| ![Global Unicode rendering in dark mode](https://raw.githubusercontent.com/najiezzeldien/thermal_receipt_kit/main/screenshots/04_global_unicode_dark.webp) | ![Live JSON schema and ESC/POS diagnostics](https://raw.githubusercontent.com/najiezzeldien/thermal_receipt_kit/main/screenshots/05_json_escpos_diagnostics.webp) | ![Arabic RTL POS studio workbench](https://raw.githubusercontent.com/najiezzeldien/thermal_receipt_kit/main/screenshots/06_arabic_rtl_workbench.webp) |
+
 ---
 
 ## Why `thermal_receipt_kit`?
