@@ -302,6 +302,18 @@ abstract class ExampleLocalizations {
   /// **'Close'**
   String get closeButton;
 
+  /// No description provided for @copyButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy'**
+  String get copyButton;
+
+  /// No description provided for @copiedToast.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied to clipboard.'**
+  String get copiedToast;
+
   /// No description provided for @invalidJsonBanner.
   ///
   /// In en, this message translates to:

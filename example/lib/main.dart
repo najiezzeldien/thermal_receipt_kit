@@ -1,8 +1,8 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:cupertino_ui/cupertino_ui.dart'
     show GlobalCupertinoLocalizations;
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart'
     show GlobalWidgetsLocalizations;
 import 'package:material_ui/material_ui.dart';
@@ -15,8 +15,8 @@ void main() {
   runApp(const ThermalReceiptStudioApp());
 }
 
-/// Flagship bilingual (`AR` RTL / `EN` LTR) POS & Developer Workbench for
-/// `thermal_receipt_kit`.
+/// Flagship bilingual (`EN` LTR default / `AR` RTL) POS & Developer Workbench
+/// for `thermal_receipt_kit`.
 class ThermalReceiptStudioApp extends StatefulWidget {
   /// Creates the interactive thermal receipt workbench application.
   const ThermalReceiptStudioApp({super.key});
@@ -27,13 +27,15 @@ class ThermalReceiptStudioApp extends StatefulWidget {
 }
 
 class _ThermalReceiptStudioAppState extends State<ThermalReceiptStudioApp> {
-  Locale _locale = const Locale('en');
+  static const Locale _defaultEnglishLocale = Locale('en');
+
+  Locale _locale = _defaultEnglishLocale;
   ThemeMode _themeMode = ThemeMode.light;
 
   void _toggleLocale() {
     setState(() {
       _locale = _locale.languageCode == 'ar'
-          ? const Locale('en')
+          ? _defaultEnglishLocale
           : const Locale('ar');
     });
   }
@@ -53,7 +55,11 @@ class _ThermalReceiptStudioAppState extends State<ThermalReceiptStudioApp> {
       debugShowCheckedModeBanner: false,
       locale: _locale,
       themeMode: _themeMode,
-      supportedLocales: ExampleLocalizations.supportedLocales,
+      supportedLocales: const <Locale>[Locale('en'), Locale('ar')],
+      localeResolutionCallback: (locale, _) =>
+          locale != null && locale.languageCode.toLowerCase() == 'ar'
+          ? const Locale('ar')
+          : _defaultEnglishLocale,
       localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
         ExampleLocalizations.delegate,
         ThermalReceiptLocalizationsDelegate.delegate,
@@ -122,6 +128,7 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
 
   late final TextEditingController _jsonController;
   ReceiptDocument? _customJsonDoc;
+  late ReceiptDocument _memoizedActiveDocument;
   bool _jsonHasError = false;
   ReceiptRenderResult? _latestRenderResult;
   EscPosStreamInspection? _latestInspection;
@@ -144,6 +151,7 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
       text: initialDoc.toJsonString(pretty: true),
     );
     _customJsonDoc = initialDoc;
+    _memoizedActiveDocument = initialDoc;
     unawaited(_refreshRenderTelemetry());
   }
 
@@ -154,7 +162,7 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
     super.dispose();
   }
 
-  ReceiptDocument get _activeDocument => switch (_selectedTab) {
+  ReceiptDocument _computeActiveDocument() => switch (_selectedTab) {
     0 => DemoReceipts.buildBidiCafeReceipt(_paperSpec),
     1 => DemoReceipts.buildInteractiveTaxReceipt(
       paper: _paperSpec,
@@ -167,10 +175,19 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
           .copyWith(paper: _paperSpec),
   };
 
+  void _rebuildDocumentAndTelemetry(VoidCallback stateMutation) {
+    setState(() {
+      stateMutation();
+      _memoizedActiveDocument = _computeActiveDocument();
+    });
+    unawaited(_refreshRenderTelemetry());
+  }
+
   Future<void> _refreshRenderTelemetry() async {
     final token = ++_renderToken;
+    final docSnapshot = _memoizedActiveDocument;
     final result = await const ReceiptCanvasRenderer().render(
-      _activeDocument,
+      docSnapshot,
       options: EscPosPrintOptions(
         ditheringMode: _ditheringMode,
         cutMode: _cutMode,
@@ -186,19 +203,18 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
   }
 
   void _selectTab(int idx) {
-    setState(() => _selectedTab = idx);
-    unawaited(_refreshRenderTelemetry());
+    if (_selectedTab == idx) return;
+    _rebuildDocumentAndTelemetry(() => _selectedTab = idx);
   }
 
   void _applyJsonEdit() {
     try {
       final parsed = ReceiptDocument.fromJsonString(_jsonController.text);
-      setState(() {
+      _rebuildDocumentAndTelemetry(() {
         _customJsonDoc = parsed;
         _paperSpec = parsed.paper;
         _jsonHasError = false;
       });
-      unawaited(_refreshRenderTelemetry());
     } on Object {
       setState(() {
         _jsonHasError = true;
@@ -208,12 +224,24 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
 
   void _resetJsonSample() {
     final sample = DemoReceipts.buildBidiCafeReceipt(_paperSpec);
-    setState(() {
+    _rebuildDocumentAndTelemetry(() {
       _customJsonDoc = sample;
       _jsonController.text = sample.toJsonString(pretty: true);
       _jsonHasError = false;
     });
-    unawaited(_refreshRenderTelemetry());
+  }
+
+  Future<void> _copyTextToClipboard(String text) async {
+    final loc = ExampleLocalizations.of(context)!;
+    await Clipboard.setData(ClipboardData(text: text));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 2),
+        content: Text(loc.copiedToast),
+      ),
+    );
   }
 
   Future<void> _openPngLoupeDialog() async {
@@ -237,7 +265,7 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
       fallbackTransport: _backupTransport,
     );
     final job = await spooler.printDocument(
-      _activeDocument,
+      _memoizedActiveDocument,
       options: EscPosPrintOptions(
         ditheringMode: _ditheringMode,
         cutMode: _cutMode,
@@ -266,7 +294,6 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
   @override
   Widget build(BuildContext context) {
     final loc = ExampleLocalizations.of(context)!;
-    final activeDoc = _activeDocument;
 
     return LayoutBuilder(
       builder: (context, outerConstraints) {
@@ -356,10 +383,9 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
                         simulateThermal: _simulateThermal,
                         ditheringMode: _ditheringMode,
                         simulateLanOffline: _simulateLanOffline,
-                        onPaperChanged: (spec) {
-                          setState(() => _paperSpec = spec);
-                          unawaited(_refreshRenderTelemetry());
-                        },
+                        onPaperChanged: (spec) => _rebuildDocumentAndTelemetry(
+                          () => _paperSpec = spec,
+                        ),
                         onSimulateChanged: (val) =>
                             setState(() => _simulateThermal = val),
                         onDitheringChanged: (mode) {
@@ -375,7 +401,7 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
                       Expanded(
                         child: _StudioResponsiveWorkspace(
                           selectedTab: _selectedTab,
-                          activeDocument: activeDoc,
+                          activeDocument: _memoizedActiveDocument,
                           simulateThermal: _simulateThermal,
                           ditheringMode: _ditheringMode,
                           cutMode: _cutMode,
@@ -389,16 +415,17 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
                             setState(() => _cutMode = cut);
                             unawaited(_refreshRenderTelemetry());
                           },
-                          onQuantityChanged: (nextQty) {
-                            setState(() => _coffeeQuantity = nextQty);
-                            unawaited(_refreshRenderTelemetry());
-                          },
-                          onCurrencyChanged: (useLyd) {
-                            setState(() => _useLydCurrency = useLyd);
-                            unawaited(_refreshRenderTelemetry());
-                          },
+                          onQuantityChanged: (nextQty) =>
+                              _rebuildDocumentAndTelemetry(
+                                () => _coffeeQuantity = nextQty,
+                              ),
+                          onCurrencyChanged: (useLyd) =>
+                              _rebuildDocumentAndTelemetry(
+                                () => _useLydCurrency = useLyd,
+                              ),
                           onApplyJson: _applyJsonEdit,
                           onResetJson: _resetJsonSample,
+                          onCopyText: _copyTextToClipboard,
                         ),
                       ),
                     ],
@@ -593,6 +620,7 @@ class _StudioResponsiveWorkspace extends StatelessWidget {
     required this.onCurrencyChanged,
     required this.onApplyJson,
     required this.onResetJson,
+    required this.onCopyText,
   });
 
   final int selectedTab;
@@ -611,6 +639,7 @@ class _StudioResponsiveWorkspace extends StatelessWidget {
   final ValueChanged<bool> onCurrencyChanged;
   final VoidCallback onApplyJson;
   final VoidCallback onResetJson;
+  final ValueChanged<String> onCopyText;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -640,6 +669,7 @@ class _StudioResponsiveWorkspace extends StatelessWidget {
         onCurrencyChanged: onCurrencyChanged,
         onApplyJson: onApplyJson,
         onResetJson: onResetJson,
+        onCopyText: onCopyText,
       );
 
       if (isTwoColumn) {
@@ -687,6 +717,7 @@ class _ThermalPaperDraftingStage extends StatelessWidget {
     final loc = ExampleLocalizations.of(context)!;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final stageBg = isDark ? const Color(0xFF0B1120) : const Color(0xFFF1F5F9);
+    final dotColor = isDark ? const Color(0xFF1E293B) : const Color(0xFFCBD5E1);
     final mmLabel = switch (document.paper.width) {
       PaperRollWidth.mm58 => '58 mm',
       PaperRollWidth.mm72 => '72 mm',
@@ -705,10 +736,13 @@ class _ThermalPaperDraftingStage extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
           decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.surfaceContainerHighest,
+            color: Theme.of(context).colorScheme.surface,
             borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: Theme.of(context).colorScheme.outlineVariant,
+            ),
           ),
           child: Text(
             rollBadge,
@@ -739,24 +773,51 @@ class _ThermalPaperDraftingStage extends StatelessWidget {
     if (scrollable) {
       return ColoredBox(
         color: stageBg,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
-          child: content,
+        child: CustomPaint(
+          painter: _DraftingDotGridPainter(dotColor: dotColor),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+            child: content,
+          ),
         ),
       );
     }
 
-    return DecoratedBox(
-      decoration: BoxDecoration(
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(18),
+      child: ColoredBox(
         color: stageBg,
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
-        child: content,
+        child: CustomPaint(
+          painter: _DraftingDotGridPainter(dotColor: dotColor),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
+            child: content,
+          ),
+        ),
       ),
     );
   }
+}
+
+class _DraftingDotGridPainter extends CustomPainter {
+  const _DraftingDotGridPainter({required this.dotColor});
+
+  final Color dotColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const step = 22.0;
+    final paint = Paint()..color = dotColor;
+    for (var y = 11.0; y < size.height; y += step) {
+      for (var x = 11.0; x < size.width; x += step) {
+        canvas.drawCircle(Offset(x, y), 1.0, paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DraftingDotGridPainter oldDelegate) =>
+      oldDelegate.dotColor != dotColor;
 }
 
 class _SideInspectorPanel extends StatelessWidget {
@@ -775,6 +836,7 @@ class _SideInspectorPanel extends StatelessWidget {
     required this.onCurrencyChanged,
     required this.onApplyJson,
     required this.onResetJson,
+    required this.onCopyText,
   });
 
   final int selectedTab;
@@ -791,6 +853,7 @@ class _SideInspectorPanel extends StatelessWidget {
   final ValueChanged<bool> onCurrencyChanged;
   final VoidCallback onApplyJson;
   final VoidCallback onResetJson;
+  final ValueChanged<String> onCopyText;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -809,6 +872,7 @@ class _SideInspectorPanel extends StatelessWidget {
           useLydCurrency: useLydCurrency,
           onQuantityChanged: onQuantityChanged,
           onCurrencyChanged: onCurrencyChanged,
+          onCopyText: onCopyText,
         ),
         const SizedBox(height: 12),
       ],
@@ -818,10 +882,11 @@ class _SideInspectorPanel extends StatelessWidget {
           jsonHasError: jsonHasError,
           onApplyJson: onApplyJson,
           onResetJson: onResetJson,
+          onCopyText: onCopyText,
         ),
         const SizedBox(height: 12),
       ],
-      _EscPosHexSummaryCard(latestResult: latestResult),
+      _EscPosHexSummaryCard(latestResult: latestResult, onCopyText: onCopyText),
     ],
   );
 }
@@ -922,6 +987,7 @@ class _TlvAndCurrencyPanel extends StatelessWidget {
     required this.useLydCurrency,
     required this.onQuantityChanged,
     required this.onCurrencyChanged,
+    required this.onCopyText,
   });
 
   final PaperRollSpec paperSpec;
@@ -929,6 +995,7 @@ class _TlvAndCurrencyPanel extends StatelessWidget {
   final bool useLydCurrency;
   final ValueChanged<int> onQuantityChanged;
   final ValueChanged<bool> onCurrencyChanged;
+  final ValueChanged<String> onCopyText;
 
   @override
   Widget build(BuildContext context) {
@@ -946,10 +1013,22 @@ class _TlvAndCurrencyPanel extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Text(
-              loc.tlvInspectorTitle,
-              style: Theme.of(context).textTheme.titleSmall
-                  ?.copyWith(fontWeight: FontWeight.w800),
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    loc.tlvInspectorTitle,
+                    style: Theme.of(context).textTheme.titleSmall
+                        ?.copyWith(fontWeight: FontWeight.w800),
+                  ),
+                ),
+                IconButton(
+                  tooltip: loc.copyButton,
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => onCopyText(bundle.tlvBase64),
+                  icon: const Icon(Icons.copy_outlined, size: 17),
+                ),
+              ],
             ),
             const SizedBox(height: 12),
             Wrap(
@@ -1062,12 +1141,14 @@ class _JsonPlaygroundCard extends StatelessWidget {
     required this.jsonHasError,
     required this.onApplyJson,
     required this.onResetJson,
+    required this.onCopyText,
   });
 
   final TextEditingController jsonController;
   final bool jsonHasError;
   final VoidCallback onApplyJson;
   final VoidCallback onResetJson;
+  final ValueChanged<String> onCopyText;
 
   @override
   Widget build(BuildContext context) {
@@ -1090,8 +1171,15 @@ class _JsonPlaygroundCard extends StatelessWidget {
                       ?.copyWith(fontWeight: FontWeight.w800),
                 ),
                 Wrap(
-                  spacing: 8,
+                  spacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: <Widget>[
+                    IconButton(
+                      tooltip: loc.copyButton,
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => onCopyText(jsonController.text),
+                      icon: const Icon(Icons.copy_outlined, size: 17),
+                    ),
                     TextButton(
                       onPressed: onResetJson,
                       child: Text(loc.resetJsonButton),
@@ -1133,9 +1221,13 @@ class _JsonPlaygroundCard extends StatelessWidget {
 }
 
 class _EscPosHexSummaryCard extends StatelessWidget {
-  const _EscPosHexSummaryCard({required this.latestResult});
+  const _EscPosHexSummaryCard({
+    required this.latestResult,
+    required this.onCopyText,
+  });
 
   final ReceiptRenderResult? latestResult;
+  final ValueChanged<String> onCopyText;
 
   static String _formatHexSlice(List<int> bytes) => bytes
       .map((b) => b.toRadixString(16).toUpperCase().padLeft(2, '0'))
@@ -1162,10 +1254,22 @@ class _EscPosHexSummaryCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Text(
-              loc.hexInspectorTitle,
-              style: Theme.of(context).textTheme.titleSmall
-                  ?.copyWith(fontWeight: FontWeight.w800),
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    loc.hexInspectorTitle,
+                    style: Theme.of(context).textTheme.titleSmall
+                        ?.copyWith(fontWeight: FontWeight.w800),
+                  ),
+                ),
+                IconButton(
+                  tooltip: loc.copyButton,
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => onCopyText(hexSummary),
+                  icon: const Icon(Icons.copy_outlined, size: 17),
+                ),
+              ],
             ),
             const SizedBox(height: 10),
             Directionality(

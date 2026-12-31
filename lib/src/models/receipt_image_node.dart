@@ -13,8 +13,9 @@ class ReceiptImageNode extends ReceiptNode {
   /// Creates an image node from 8-bit straight-alpha [rgbaBytes] of length
   /// `width * height * 4`.
   ///
-  /// Throws an [ArgumentError] if [rgbaBytes] length does not match
-  /// `width * height * 4`.
+  /// Throws a [RangeError] if [width] or [height] is outside
+  /// `1..maxDimensionPx`, or an [ArgumentError] if [rgbaBytes] length does not
+  /// match `width * height * 4`.
   factory ReceiptImageNode({
     required int width,
     required int height,
@@ -22,10 +23,15 @@ class ReceiptImageNode extends ReceiptNode {
     int? targetWidthPx,
     ReceiptTextAlign align = ReceiptTextAlign.center,
   }) {
-    if (width <= 0 || height <= 0) {
-      throw ArgumentError(
-        'Image width ($width) and height ($height) must be > 0.',
-      );
+    if (width <= 0 || width > maxDimensionPx) {
+      throw RangeError.range(width, 1, maxDimensionPx, 'width');
+    }
+    if (height <= 0 || height > maxDimensionPx) {
+      throw RangeError.range(height, 1, maxDimensionPx, 'height');
+    }
+    if (targetWidthPx != null &&
+        (targetWidthPx <= 0 || targetWidthPx > maxDimensionPx)) {
+      throw RangeError.range(targetWidthPx, 1, maxDimensionPx, 'targetWidthPx');
     }
     final expectedLength = width * height * 4;
     if (rgbaBytes.length != expectedLength) {
@@ -56,6 +62,12 @@ class ReceiptImageNode extends ReceiptNode {
   factory ReceiptImageNode.fromJson(Map<String, Object?> json) {
     final width = (json['width'] as num?)?.toInt() ?? 0;
     final height = (json['height'] as num?)?.toInt() ?? 0;
+    if (width <= 0 || width > maxDimensionPx) {
+      throw RangeError.range(width, 1, maxDimensionPx, 'width');
+    }
+    if (height <= 0 || height > maxDimensionPx) {
+      throw RangeError.range(height, 1, maxDimensionPx, 'height');
+    }
     final rawBase64 = json['rgbaBase64']?.toString() ?? '';
     final bytes = base64Decode(rawBase64);
     final alignRaw = json['align']?.toString();
@@ -63,14 +75,19 @@ class ReceiptImageNode extends ReceiptNode {
       (value) => value.name == alignRaw,
       orElse: () => ReceiptTextAlign.center,
     );
+    final targetW = (json['targetWidthPx'] as num?)?.toInt();
     return ReceiptImageNode(
       width: width,
       height: height,
       rgbaBytes: bytes,
-      targetWidthPx: (json['targetWidthPx'] as num?)?.toInt(),
+      targetWidthPx: targetW?.clamp(1, maxDimensionPx),
       align: align,
     );
   }
+
+  /// Maximum allowed width or height in pixels (`4096`) to prevent untrusted
+  /// JSON payloads from exhausting heap or GPU texture memory.
+  static const int maxDimensionPx = 4096;
 
   /// Source pixel width.
   final int width;

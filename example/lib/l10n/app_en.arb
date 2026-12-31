@@ -84,5 +84,7 @@
     }
   },
   "closeButton": "Close",
+  "copyButton": "Copy",
+  "copiedToast": "Copied to clipboard.",
   "invalidJsonBanner": "Invalid JSON schema — fix syntax to update live preview."
 }

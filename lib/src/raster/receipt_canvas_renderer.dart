@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import '../barcodes/barcode_1d_encoder.dart';
 import '../barcodes/qr_code_encoder.dart';
+import '../barcodes/qr_matrix.dart';
 import '../core/western_digits_normalizer.dart';
 import '../escpos/esc_pos_encoder.dart';
 import '../escpos/esc_pos_print_options.dart';
@@ -26,19 +27,31 @@ import 'receipt_layout_metrics.dart';
 import 'receipt_render_result.dart';
 import 'rgba_bitmap.dart';
 
-/// Two-pass multilingual `dart:ui` layout and rasterization engine for thermal
+/// Multilingual `dart:ui` layout and tiled GPU rasterization engine for thermal
 /// receipts and tax invoices.
 ///
 /// Shapes all `Unicode` scripts (`English LTR`, `Arabic RTL`, mixed `BiDi`,
 /// `CJK`, `Devanagari`, `Cyrillic`) natively via `dart:ui` HarfBuzz paragraphs
-/// without legacy 8-bit printer codepages, while snapping divider lines, 1D
-/// barcodes, and 2D QR modules to exact integer thermal dot coordinates.
+/// without legacy 8-bit printer codepages, deterministically disposes every
+/// native [ui.Paragraph], [ui.Picture], and [ui.Image] handle, and rasterizes
+/// ultra-tall receipts in bounded `2048 px` GPU tiles so mobile and WebGL
+/// texture limits are never exceeded.
 class ReceiptCanvasRenderer {
   /// Creates a stateless receipt canvas renderer.
-  const ReceiptCanvasRenderer();
+  ///
+  /// When [strictEncoding] is `false` (the default POS-safe behavior), invalid
+  /// barcode or oversized QR payloads render a bordered fallback SKU box rather
+  /// than aborting a paid customer receipt; set [strictEncoding] to `true` to
+  /// propagate [FormatException] / [ArgumentError] to the caller.
+  const ReceiptCanvasRenderer({this.strictEncoding = false});
+
+  /// Whether malformed barcode or oversized QR node payloads rethrow exceptions
+  /// instead of painting a diagnostic fallback box.
+  final bool strictEncoding;
 
   static const ui.Color _paperWhite = ui.Color(0xFFFFFFFF);
   static const ui.Color _inkBlack = ui.Color(0xFF000000);
+  static const int _maxGpuTileHeightPx = 2048;
 
   /// Measures the exact pixel dimensions and per-node vertical offsets of
   /// [document] without allocating a raster image buffer.
@@ -47,66 +60,79 @@ class ReceiptCanvasRenderer {
 
   /// Paints [document] synchronously onto an existing [canvas] (such as a
   /// Flutter `CustomPainter` canvas) and returns its [ReceiptLayoutMetrics].
+  ///
+  /// When [paintPaperBackground] is `true` (default), fills the exact receipt
+  /// bounds with opaque white before painting ink strokes.
   ReceiptLayoutMetrics paintToCanvas(
     ui.Canvas canvas,
     ReceiptDocument document, {
     Map<int, ui.Image>? decodedImages,
-  }) => _layoutAndOptionallyPaint(
-    document,
-    canvas: canvas,
-    decodedImages: decodedImages,
-  );
+    bool paintPaperBackground = true,
+  }) {
+    if (!paintPaperBackground) {
+      return _layoutAndOptionallyPaint(
+        document,
+        canvas: canvas,
+        decodedImages: decodedImages,
+      );
+    }
+    final recorder = ui.PictureRecorder();
+    final recordingCanvas = ui.Canvas(recorder);
+    final metrics = _layoutAndOptionallyPaint(
+      document,
+      canvas: recordingCanvas,
+      decodedImages: decodedImages,
+    );
+    final picture = recorder.endRecording();
+    try {
+      canvas
+        ..drawRect(
+          ui.Rect.fromLTWH(
+            0,
+            0,
+            metrics.widthPx.toDouble(),
+            metrics.heightPx.toDouble(),
+          ),
+          ui.Paint()..color = _paperWhite,
+        )
+        ..drawPicture(picture);
+      return metrics;
+    } finally {
+      picture.dispose();
+    }
+  }
 
-  /// Renders [document] into an anti-aliased 8-bit [RgbaBitmap] and returns it
-  /// alongside [ReceiptLayoutMetrics].
+  /// Renders [document] in a single layout pass into an anti-aliased 8-bit
+  /// [RgbaBitmap] using bounded `2048 px` GPU tiles and returns it alongside
+  /// [ReceiptLayoutMetrics].
   Future<({RgbaBitmap bitmap, ReceiptLayoutMetrics metrics})> renderRgba(
     ReceiptDocument document,
   ) async {
     final decodedImages = await _decodeEmbeddedImages(document);
     try {
-      final metrics = measure(document);
       final recorder = ui.PictureRecorder();
-      final canvas = ui.Canvas(
-        recorder,
-        ui.Rect.fromLTWH(
-          0,
-          0,
-          metrics.widthPx.toDouble(),
-          metrics.heightPx.toDouble(),
-        ),
-      );
-      _layoutAndOptionallyPaint(
+      final recordingCanvas = ui.Canvas(recorder)
+        ..drawColor(_paperWhite, ui.BlendMode.src);
+      final metrics = _layoutAndOptionallyPaint(
         document,
-        canvas: canvas,
+        canvas: recordingCanvas,
         decodedImages: decodedImages,
       );
       final picture = recorder.endRecording();
       try {
-        final image = await picture.toImage(metrics.widthPx, metrics.heightPx);
-        try {
-          final byteData = await image.toByteData(
-            format: ui.ImageByteFormat.rawRgba,
-          );
-          if (byteData == null) {
-            throw StateError('Failed to extract raw RGBA bytes from ui.Image.');
-          }
-          final copy = Uint8List.fromList(
-            byteData.buffer.asUint8List(
-              byteData.offsetInBytes,
-              byteData.lengthInBytes,
-            ),
-          );
-          return (
-            bitmap: RgbaBitmap(
-              width: metrics.widthPx,
-              height: metrics.heightPx,
-              rgbaBytes: copy,
-            ),
-            metrics: metrics,
-          );
-        } finally {
-          image.dispose();
-        }
+        final rgbaBytes = await _rasterizePictureTiled(
+          picture,
+          widthPx: metrics.widthPx,
+          heightPx: metrics.heightPx,
+        );
+        return (
+          bitmap: RgbaBitmap(
+            width: metrics.widthPx,
+            height: metrics.heightPx,
+            rgbaBytes: rgbaBytes,
+          ),
+          metrics: metrics,
+        );
       } finally {
         picture.dispose();
       }
@@ -115,6 +141,76 @@ class ReceiptCanvasRenderer {
         image.dispose();
       }
     }
+  }
+
+  Future<Uint8List> _rasterizePictureTiled(
+    ui.Picture picture, {
+    required int widthPx,
+    required int heightPx,
+  }) async {
+    if (heightPx <= _maxGpuTileHeightPx) {
+      final image = await picture.toImage(widthPx, heightPx);
+      try {
+        final byteData = await image.toByteData(
+          format: ui.ImageByteFormat.rawRgba,
+        );
+        if (byteData == null) {
+          throw StateError('Failed to extract raw RGBA bytes from ui.Image.');
+        }
+        return Uint8List.fromList(
+          byteData.buffer.asUint8List(
+            byteData.offsetInBytes,
+            byteData.lengthInBytes,
+          ),
+        );
+      } finally {
+        image.dispose();
+      }
+    }
+
+    final rowByteStride = widthPx * 4;
+    final fullRgba = Uint8List(rowByteStride * heightPx);
+    for (var startY = 0; startY < heightPx; startY += _maxGpuTileHeightPx) {
+      final remaining = heightPx - startY;
+      final tileHeight = remaining < _maxGpuTileHeightPx
+          ? remaining
+          : _maxGpuTileHeightPx;
+
+      final tileRecorder = ui.PictureRecorder();
+      ui.Canvas(
+          tileRecorder,
+          ui.Rect.fromLTWH(0, 0, widthPx.toDouble(), tileHeight.toDouble()),
+        )
+        ..drawColor(_paperWhite, ui.BlendMode.src)
+        ..translate(0, -startY.toDouble())
+        ..drawPicture(picture);
+      final tilePicture = tileRecorder.endRecording();
+      try {
+        final tileImage = await tilePicture.toImage(widthPx, tileHeight);
+        try {
+          final byteData = await tileImage.toByteData(
+            format: ui.ImageByteFormat.rawRgba,
+          );
+          if (byteData == null) {
+            throw StateError('Failed to extract tile RGBA bytes at y=$startY.');
+          }
+          final slice = byteData.buffer.asUint8List(
+            byteData.offsetInBytes,
+            byteData.lengthInBytes,
+          );
+          fullRgba.setRange(
+            startY * rowByteStride,
+            (startY + tileHeight) * rowByteStride,
+            slice,
+          );
+        } finally {
+          tileImage.dispose();
+        }
+      } finally {
+        tilePicture.dispose();
+      }
+    }
+    return fullRgba;
   }
 
   /// Renders [document] end-to-end into an [RgbaBitmap], a 1-bit
@@ -174,15 +270,6 @@ class ReceiptCanvasRenderer {
     final totalWidth = paper.printableWidthPx;
     final marginX = paper.horizontalMarginPx.toDouble();
     final contentWidth = paper.contentWidthPx.toDouble();
-
-    // First pass when canvas != null: fill paper background once we know height,
-    // or fill a generous rect because PictureRecorder clips to its cullRect / toImage bounds.
-    if (canvas != null) {
-      canvas.drawRect(
-        ui.Rect.fromLTWH(0, 0, totalWidth.toDouble(), 65536),
-        ui.Paint()..color = _paperWhite,
-      );
-    }
 
     var cursorY = paper.verticalPaddingPx.toDouble();
     final nodeOffsets = <double>[];
@@ -287,10 +374,13 @@ class ReceiptCanvasRenderer {
     required double maxWidth,
     required ui.Canvas? canvas,
   }) {
+    final safeVerticalPad = node.verticalPaddingPx.isFinite
+        ? node.verticalPaddingPx.clamp(0.0, 256.0)
+        : 2.0;
     final horizontalPad = node.inverted ? 10.0 : 0.0;
     final verticalPad = node.inverted
-        ? (node.verticalPaddingPx < 6.0 ? 6.0 : node.verticalPaddingPx)
-        : node.verticalPaddingPx;
+        ? (safeVerticalPad < 6.0 ? 6.0 : safeVerticalPad)
+        : safeVerticalPad;
     final innerWidth = (maxWidth - (horizontalPad * 2)).clamp(16.0, maxWidth);
     final dir = _resolveDirection(
       node.text,
@@ -309,24 +399,27 @@ class ReceiptCanvasRenderer {
       color: node.inverted ? _paperWhite : _inkBlack,
       maxLines: node.maxLines,
     );
-
-    final totalHeight = (paragraph.height + (verticalPad * 2)).ceilToDouble();
-    if (canvas != null) {
-      if (node.inverted) {
-        canvas.drawRRect(
-          ui.RRect.fromRectAndRadius(
-            ui.Rect.fromLTWH(leftX, topY, maxWidth, totalHeight),
-            const ui.Radius.circular(4),
-          ),
-          ui.Paint()..color = _inkBlack,
+    try {
+      final totalHeight = (paragraph.height + (verticalPad * 2)).ceilToDouble();
+      if (canvas != null) {
+        if (node.inverted) {
+          canvas.drawRRect(
+            ui.RRect.fromRectAndRadius(
+              ui.Rect.fromLTWH(leftX, topY, maxWidth, totalHeight),
+              const ui.Radius.circular(4),
+            ),
+            ui.Paint()..color = _inkBlack,
+          );
+        }
+        canvas.drawParagraph(
+          paragraph,
+          ui.Offset(leftX + horizontalPad, topY + verticalPad),
         );
       }
-      canvas.drawParagraph(
-        paragraph,
-        ui.Offset(leftX + horizontalPad, topY + verticalPad),
-      );
+      return totalHeight;
+    } finally {
+      paragraph.dispose();
     }
-    return totalHeight;
   }
 
   double _renderBiDiRowNode(
@@ -337,6 +430,9 @@ class ReceiptCanvasRenderer {
     required double maxWidth,
     required ui.Canvas? canvas,
   }) {
+    final safePad = node.verticalPaddingPx.isFinite
+        ? node.verticalPaddingPx.clamp(0.0, 256.0)
+        : 2.0;
     final columns = <ReceiptSpan>[node.left, ?node.center, node.right];
     final gap = style.columnGapPx;
     final totalGap = gap * (columns.length - 1);
@@ -347,44 +443,49 @@ class ReceiptCanvasRenderer {
     final colWidths = <double>[];
     var maxColHeight = 0.0;
 
-    for (var i = 0; i < columns.length; i++) {
-      final col = columns[i];
-      final colWidth = ((usableWidth * col.flex) / totalFlex).floorToDouble();
-      final fallbackDir = i == columns.length - 1
-          ? ui.TextDirection.rtl
-          : ui.TextDirection.ltr;
-      final dir = _resolveDirection(col.text, col.direction, fallbackDir);
-      final paragraph = _buildParagraph(
-        text: col.text,
-        style: style,
-        direction: dir,
-        align: col.align,
-        maxWidth: colWidth > 8.0 ? colWidth : 8.0,
-        fontSizeDelta: col.fontSizeDelta,
-        bold: col.bold,
-        underline: col.underline,
-        color: _inkBlack,
-      );
-      paragraphs.add(paragraph);
-      colWidths.add(colWidth);
-      if (paragraph.height > maxColHeight) {
-        maxColHeight = paragraph.height;
-      }
-    }
-
-    final totalHeight = (maxColHeight + (node.verticalPaddingPx * 2))
-        .ceilToDouble();
-    if (canvas != null) {
-      var cursorX = leftX;
-      for (var i = 0; i < paragraphs.length; i++) {
-        canvas.drawParagraph(
-          paragraphs[i],
-          ui.Offset(cursorX, topY + node.verticalPaddingPx),
+    try {
+      for (var i = 0; i < columns.length; i++) {
+        final col = columns[i];
+        final colWidth = ((usableWidth * col.flex) / totalFlex).floorToDouble();
+        final fallbackDir = i == columns.length - 1
+            ? ui.TextDirection.rtl
+            : ui.TextDirection.ltr;
+        final dir = _resolveDirection(col.text, col.direction, fallbackDir);
+        final paragraph = _buildParagraph(
+          text: col.text,
+          style: style,
+          direction: dir,
+          align: col.align,
+          maxWidth: colWidth > 8.0 ? colWidth : 8.0,
+          fontSizeDelta: col.fontSizeDelta,
+          bold: col.bold,
+          underline: col.underline,
+          color: _inkBlack,
         );
-        cursorX += colWidths[i] + gap;
+        paragraphs.add(paragraph);
+        colWidths.add(colWidth);
+        if (paragraph.height > maxColHeight) {
+          maxColHeight = paragraph.height;
+        }
+      }
+
+      final totalHeight = (maxColHeight + (safePad * 2)).ceilToDouble();
+      if (canvas != null) {
+        var cursorX = leftX;
+        for (var i = 0; i < paragraphs.length; i++) {
+          canvas.drawParagraph(
+            paragraphs[i],
+            ui.Offset(cursorX, topY + safePad),
+          );
+          cursorX += colWidths[i] + gap;
+        }
+      }
+      return totalHeight;
+    } finally {
+      for (final p in paragraphs) {
+        p.dispose();
       }
     }
-    return totalHeight;
   }
 
   double _renderKeyValueNode(
@@ -395,10 +496,13 @@ class ReceiptCanvasRenderer {
     required double maxWidth,
     required ui.Canvas? canvas,
   }) {
+    final safeVerticalPad = node.verticalPaddingPx.isFinite
+        ? node.verticalPaddingPx.clamp(0.0, 256.0)
+        : 2.0;
     final horizontalPad = node.inverted ? 10.0 : 0.0;
     final verticalPad = node.inverted
-        ? (node.verticalPaddingPx < 6.0 ? 6.0 : node.verticalPaddingPx)
-        : node.verticalPaddingPx;
+        ? (safeVerticalPad < 6.0 ? 6.0 : safeVerticalPad)
+        : safeVerticalPad;
     final innerWidth = (maxWidth - (horizontalPad * 2)).clamp(24.0, maxWidth);
     final gap = style.columnGapPx;
     final usable = (innerWidth - gap).clamp(16.0, innerWidth);
@@ -422,72 +526,84 @@ class ReceiptCanvasRenderer {
       underline: false,
       color: textColor,
     );
+    ui.Paragraph? valueParagraph;
+    try {
+      final valueDir = _resolveDirection(
+        node.value,
+        null,
+        ui.TextDirection.ltr,
+      );
+      valueParagraph = _buildParagraph(
+        text: node.value,
+        style: style,
+        direction: valueDir,
+        align: rowDir == ui.TextDirection.rtl
+            ? (valueDir == ui.TextDirection.ltr
+                  ? ReceiptTextAlign.start
+                  : ReceiptTextAlign.end)
+            : (valueDir == ui.TextDirection.ltr
+                  ? ReceiptTextAlign.end
+                  : ReceiptTextAlign.start),
+        maxWidth: valueWidth,
+        fontSizeDelta: node.fontSizeDelta,
+        bold: node.bold,
+        underline: false,
+        color: textColor,
+      );
 
-    final valueDir = _resolveDirection(node.value, null, ui.TextDirection.ltr);
-    final valueParagraph = _buildParagraph(
-      text: node.value,
-      style: style,
-      direction: valueDir,
-      align: rowDir == ui.TextDirection.rtl
-          ? (valueDir == ui.TextDirection.ltr
-                ? ReceiptTextAlign.start
-                : ReceiptTextAlign.end)
-          : (valueDir == ui.TextDirection.ltr
-                ? ReceiptTextAlign.end
-                : ReceiptTextAlign.start),
-      maxWidth: valueWidth,
-      fontSizeDelta: node.fontSizeDelta,
-      bold: node.bold,
-      underline: false,
-      color: textColor,
-    );
+      final contentHeight = labelParagraph.height > valueParagraph.height
+          ? labelParagraph.height
+          : valueParagraph.height;
+      final totalHeight = (contentHeight + (verticalPad * 2)).ceilToDouble();
 
-    final contentHeight = labelParagraph.height > valueParagraph.height
-        ? labelParagraph.height
-        : valueParagraph.height;
-    final totalHeight = (contentHeight + (verticalPad * 2)).ceilToDouble();
+      if (canvas != null) {
+        if (node.inverted) {
+          canvas.drawRRect(
+            ui.RRect.fromRectAndRadius(
+              ui.Rect.fromLTWH(leftX, topY, maxWidth, totalHeight),
+              const ui.Radius.circular(4),
+            ),
+            ui.Paint()..color = _inkBlack,
+          );
+        }
 
-    if (canvas != null) {
-      if (node.inverted) {
-        canvas.drawRRect(
-          ui.RRect.fromRectAndRadius(
-            ui.Rect.fromLTWH(leftX, topY, maxWidth, totalHeight),
-            const ui.Radius.circular(4),
-          ),
-          ui.Paint()..color = _inkBlack,
-        );
-      }
+        final double labelX;
+        final double valueX;
+        if (rowDir == ui.TextDirection.rtl) {
+          valueX = leftX + horizontalPad;
+          labelX = valueX + valueWidth + gap;
+        } else {
+          labelX = leftX + horizontalPad;
+          valueX = labelX + labelWidth + gap;
+        }
 
-      final double labelX;
-      final double valueX;
-      if (rowDir == ui.TextDirection.rtl) {
-        valueX = leftX + horizontalPad;
-        labelX = valueX + valueWidth + gap;
-      } else {
-        labelX = leftX + horizontalPad;
-        valueX = labelX + labelWidth + gap;
-      }
+        canvas
+          ..drawParagraph(labelParagraph, ui.Offset(labelX, topY + verticalPad))
+          ..drawParagraph(
+            valueParagraph,
+            ui.Offset(valueX, topY + verticalPad),
+          );
 
-      canvas
-        ..drawParagraph(labelParagraph, ui.Offset(labelX, topY + verticalPad))
-        ..drawParagraph(valueParagraph, ui.Offset(valueX, topY + verticalPad));
-
-      if (node.dottedLeader && !node.inverted) {
-        final dotY = (topY + verticalPad + (contentHeight * 0.78))
-            .floorToDouble();
-        final dotPaint = ui.Paint()..color = _inkBlack;
-        final startDot = rowDir == ui.TextDirection.rtl
-            ? (valueX + valueParagraph.longestLine + 6)
-            : (labelX + labelParagraph.longestLine + 6);
-        final endDot = rowDir == ui.TextDirection.rtl
-            ? (labelX + labelWidth - labelParagraph.longestLine - 6)
-            : (valueX + valueWidth - valueParagraph.longestLine - 6);
-        for (var x = startDot.ceilToDouble(); x < endDot; x += 6) {
-          canvas.drawRect(ui.Rect.fromLTWH(x, dotY, 2, 2), dotPaint);
+        if (node.dottedLeader && !node.inverted) {
+          final dotY = (topY + verticalPad + (contentHeight * 0.78))
+              .floorToDouble();
+          final dotPaint = ui.Paint()..color = _inkBlack;
+          final startDot = rowDir == ui.TextDirection.rtl
+              ? (valueX + valueParagraph.longestLine + 6)
+              : (labelX + labelParagraph.longestLine + 6);
+          final endDot = rowDir == ui.TextDirection.rtl
+              ? (labelX + labelWidth - labelParagraph.longestLine - 6)
+              : (valueX + valueWidth - valueParagraph.longestLine - 6);
+          for (var x = startDot.ceilToDouble(); x < endDot; x += 6) {
+            canvas.drawRect(ui.Rect.fromLTWH(x, dotY, 2, 2), dotPaint);
+          }
         }
       }
+      return totalHeight;
+    } finally {
+      labelParagraph.dispose();
+      valueParagraph?.dispose();
     }
-    return totalHeight;
   }
 
   double _renderTableNode(
@@ -506,6 +622,9 @@ class ReceiptCanvasRenderer {
 
     for (final row in node.rows) {
       if (row.cells.isEmpty) continue;
+      final safeRowPad = row.verticalPaddingPx.isFinite
+          ? row.verticalPaddingPx.clamp(0.0, 256.0)
+          : 4.0;
       final colCount = row.cells.length;
       final flexes = List<int>.generate(colCount, (i) {
         final override = node.columnFlexes;
@@ -525,70 +644,79 @@ class ReceiptCanvasRenderer {
       final widths = <double>[];
       var maxCellHeight = 0.0;
 
-      for (var c = 0; c < colCount; c++) {
-        final cell = row.cells[c];
-        final cellWidth = ((usable * flexes[c]) / totalFlex).floorToDouble();
-        final cellDir = _resolveDirection(cell.text, cell.direction, tableDir);
-        final p = _buildParagraph(
-          text: cell.text,
-          style: style,
-          direction: cellDir,
-          align: cell.align,
-          maxWidth: cellWidth > 8.0 ? cellWidth : 8.0,
-          fontSizeDelta: cell.fontSizeDelta,
-          bold: row.isHeader || cell.bold,
-          underline: cell.underline,
-          color: row.inverted ? _paperWhite : _inkBlack,
-        );
-        paragraphs.add(p);
-        widths.add(cellWidth);
-        if (p.height > maxCellHeight) {
-          maxCellHeight = p.height;
-        }
-      }
-
-      final rowHeight = (maxCellHeight + (row.verticalPaddingPx * 2))
-          .ceilToDouble();
-
-      if (canvas != null) {
-        final rowTop = topY + localY;
-        if (row.inverted) {
-          canvas.drawRect(
-            ui.Rect.fromLTWH(leftX, rowTop, maxWidth, rowHeight),
-            ui.Paint()..color = _inkBlack,
+      try {
+        for (var c = 0; c < colCount; c++) {
+          final cell = row.cells[c];
+          final cellWidth = ((usable * flexes[c]) / totalFlex).floorToDouble();
+          final cellDir = _resolveDirection(
+            cell.text,
+            cell.direction,
+            tableDir,
           );
-        }
-
-        if (tableDir == ui.TextDirection.rtl) {
-          var cursorRight = leftX + maxWidth - innerPad;
-          for (var c = 0; c < colCount; c++) {
-            final cellLeft = cursorRight - widths[c];
-            canvas.drawParagraph(
-              paragraphs[c],
-              ui.Offset(cellLeft, rowTop + row.verticalPaddingPx),
-            );
-            cursorRight = cellLeft - gap;
-          }
-        } else {
-          var cursorLeft = leftX + innerPad;
-          for (var c = 0; c < colCount; c++) {
-            canvas.drawParagraph(
-              paragraphs[c],
-              ui.Offset(cursorLeft, rowTop + row.verticalPaddingPx),
-            );
-            cursorLeft += widths[c] + gap;
+          final p = _buildParagraph(
+            text: cell.text,
+            style: style,
+            direction: cellDir,
+            align: cell.align,
+            maxWidth: cellWidth > 8.0 ? cellWidth : 8.0,
+            fontSizeDelta: cell.fontSizeDelta,
+            bold: row.isHeader || cell.bold,
+            underline: cell.underline,
+            color: row.inverted ? _paperWhite : _inkBlack,
+          );
+          paragraphs.add(p);
+          widths.add(cellWidth);
+          if (p.height > maxCellHeight) {
+            maxCellHeight = p.height;
           }
         }
 
-        if (row.showBottomBorder && !row.inverted) {
-          canvas.drawRect(
-            ui.Rect.fromLTWH(leftX, rowTop + rowHeight - 1, maxWidth, 1),
-            ui.Paint()..color = _inkBlack,
-          );
+        final rowHeight = (maxCellHeight + (safeRowPad * 2)).ceilToDouble();
+
+        if (canvas != null) {
+          final rowTop = topY + localY;
+          if (row.inverted) {
+            canvas.drawRect(
+              ui.Rect.fromLTWH(leftX, rowTop, maxWidth, rowHeight),
+              ui.Paint()..color = _inkBlack,
+            );
+          }
+
+          if (tableDir == ui.TextDirection.rtl) {
+            var cursorRight = leftX + maxWidth - innerPad;
+            for (var c = 0; c < colCount; c++) {
+              final cellLeft = cursorRight - widths[c];
+              canvas.drawParagraph(
+                paragraphs[c],
+                ui.Offset(cellLeft, rowTop + safeRowPad),
+              );
+              cursorRight = cellLeft - gap;
+            }
+          } else {
+            var cursorLeft = leftX + innerPad;
+            for (var c = 0; c < colCount; c++) {
+              canvas.drawParagraph(
+                paragraphs[c],
+                ui.Offset(cursorLeft, rowTop + safeRowPad),
+              );
+              cursorLeft += widths[c] + gap;
+            }
+          }
+
+          if (row.showBottomBorder && !row.inverted) {
+            canvas.drawRect(
+              ui.Rect.fromLTWH(leftX, rowTop + rowHeight - 1, maxWidth, 1),
+              ui.Paint()..color = _inkBlack,
+            );
+          }
+        }
+
+        localY += rowHeight;
+      } finally {
+        for (final p in paragraphs) {
+          p.dispose();
         }
       }
-
-      localY += rowHeight;
     }
 
     if (canvas != null && node.showOuterBorder && localY > 0) {
@@ -610,15 +738,21 @@ class ReceiptCanvasRenderer {
     required double maxWidth,
     required ui.Canvas? canvas,
   }) {
-    final thickness = node.thicknessPx.ceilToDouble();
+    final safeThickness = node.thicknessPx.isFinite
+        ? node.thicknessPx.clamp(1.0, 32.0)
+        : 2.0;
+    final safeMargin = node.verticalMarginPx.isFinite
+        ? node.verticalMarginPx.clamp(0.0, 256.0)
+        : 6.0;
+    final thickness = safeThickness.ceilToDouble();
     final contentH = node.style == ReceiptDividerStyle.doubleLine
         ? (thickness * 2) + 3.0
         : thickness;
-    final totalHeight = contentH + (node.verticalMarginPx * 2);
+    final totalHeight = contentH + (safeMargin * 2);
 
     if (canvas != null) {
       final paint = ui.Paint()..color = _inkBlack;
-      final lineY = (topY + node.verticalMarginPx).floorToDouble();
+      final lineY = (topY + safeMargin).floorToDouble();
       switch (node.style) {
         case ReceiptDividerStyle.solid:
           canvas.drawRect(
@@ -670,7 +804,22 @@ class ReceiptCanvasRenderer {
     required double maxWidth,
     required ui.Canvas? canvas,
   }) {
-    final modules = Barcode1dEncoder.encode(node.data, node.symbology);
+    final List<bool> modules;
+    try {
+      modules = Barcode1dEncoder.encode(node.data, node.symbology);
+    } on FormatException {
+      if (strictEncoding) rethrow;
+      return _renderFallbackDiagnosticBox(
+        label: '${node.symbology.name.toUpperCase()}: ${node.data}',
+        style: style,
+        leftX: leftX,
+        topY: topY,
+        maxWidth: maxWidth,
+        canvas: canvas,
+      );
+    }
+
+    final barHeight = node.heightPx.clamp(16, 512);
     final maxFitModule = (maxWidth ~/ modules.length).clamp(1, 8);
     final moduleWidth = node.moduleWidthPx <= maxFitModule
         ? node.moduleWidthPx
@@ -683,49 +832,53 @@ class ReceiptCanvasRenderer {
       align: node.align,
     );
 
-    var totalHeight = node.heightPx.toDouble();
+    var totalHeight = barHeight.toDouble();
     ui.Paragraph? captionParagraph;
-    if (node.showText) {
-      captionParagraph = _buildParagraph(
-        text: node.data,
-        style: style,
-        direction: ui.TextDirection.ltr,
-        align: ReceiptTextAlign.center,
-        maxWidth: maxWidth,
-        fontSizeDelta: -3.0,
-        bold: false,
-        underline: false,
-        color: _inkBlack,
-        maxLines: 1,
-      );
-      totalHeight += 4.0 + captionParagraph.height.ceilToDouble();
-    }
+    try {
+      if (node.showText) {
+        captionParagraph = _buildParagraph(
+          text: node.data,
+          style: style,
+          direction: ui.TextDirection.ltr,
+          align: ReceiptTextAlign.center,
+          maxWidth: maxWidth,
+          fontSizeDelta: -3.0,
+          bold: false,
+          underline: false,
+          color: _inkBlack,
+          maxLines: 1,
+        );
+        totalHeight += 4.0 + captionParagraph.height.ceilToDouble();
+      }
 
-    if (canvas != null) {
-      final paint = ui.Paint()..color = _inkBlack;
-      var runStart = -1;
-      for (var i = 0; i <= modules.length; i++) {
-        final isDark = i < modules.length && modules[i];
-        if (isDark && runStart == -1) {
-          runStart = i;
-        } else if (!isDark && runStart != -1) {
-          final barX = startX + (runStart * moduleWidth);
-          final barW = ((i - runStart) * moduleWidth).toDouble();
-          canvas.drawRect(
-            ui.Rect.fromLTWH(barX, topY, barW, node.heightPx.toDouble()),
-            paint,
+      if (canvas != null) {
+        final paint = ui.Paint()..color = _inkBlack;
+        var runStart = -1;
+        for (var i = 0; i <= modules.length; i++) {
+          final isDark = i < modules.length && modules[i];
+          if (isDark && runStart == -1) {
+            runStart = i;
+          } else if (!isDark && runStart != -1) {
+            final barX = startX + (runStart * moduleWidth);
+            final barW = ((i - runStart) * moduleWidth).toDouble();
+            canvas.drawRect(
+              ui.Rect.fromLTWH(barX, topY, barW, barHeight.toDouble()),
+              paint,
+            );
+            runStart = -1;
+          }
+        }
+        if (captionParagraph != null) {
+          canvas.drawParagraph(
+            captionParagraph,
+            ui.Offset(leftX, topY + barHeight + 4.0),
           );
-          runStart = -1;
         }
       }
-      if (captionParagraph != null) {
-        canvas.drawParagraph(
-          captionParagraph,
-          ui.Offset(leftX, topY + node.heightPx + 4.0),
-        );
-      }
+      return totalHeight;
+    } finally {
+      captionParagraph?.dispose();
     }
-    return totalHeight;
   }
 
   double _renderQrNode(
@@ -736,14 +889,29 @@ class ReceiptCanvasRenderer {
     required double maxWidth,
     required ui.Canvas? canvas,
   }) {
-    final matrix = QrCodeEncoder.encode(
-      node.data,
-      errorCorrection: node.errorCorrection,
-    );
-    final totalModules = matrix.size + (node.quietZoneModules * 2);
+    final QrMatrix matrix;
+    try {
+      matrix = QrCodeEncoder.encode(
+        node.data,
+        errorCorrection: node.errorCorrection,
+      );
+    } on ArgumentError {
+      if (strictEncoding) rethrow;
+      return _renderFallbackDiagnosticBox(
+        label: 'QR PAYLOAD OVERFLOW (${node.data.length} chars)',
+        style: style,
+        leftX: leftX,
+        topY: topY,
+        maxWidth: maxWidth,
+        canvas: canvas,
+      );
+    }
+
+    final safeQuiet = node.quietZoneModules.clamp(0, 16);
+    final totalModules = matrix.size + (safeQuiet * 2);
     final maxFitModule = (maxWidth ~/ totalModules).clamp(1, 16);
-    final modulePx = node.moduleSizePx <= maxFitModule
-        ? node.moduleSizePx
+    final modulePx = node.moduleSizePx.clamp(2, 32) <= maxFitModule
+        ? node.moduleSizePx.clamp(2, 32)
         : maxFitModule;
     final qrBoxPx = (totalModules * modulePx).toDouble();
     final boxX = _alignedBlockX(
@@ -755,55 +923,98 @@ class ReceiptCanvasRenderer {
 
     var totalHeight = qrBoxPx;
     ui.Paragraph? captionParagraph;
-    if (node.caption != null && node.caption!.trim().isNotEmpty) {
-      final dir = _resolveDirection(
-        node.caption!,
-        null,
-        style.defaultDirection,
-      );
-      captionParagraph = _buildParagraph(
-        text: node.caption!,
-        style: style,
-        direction: dir,
-        align: ReceiptTextAlign.center,
-        maxWidth: maxWidth,
-        fontSizeDelta: -3.0,
-        bold: false,
-        underline: false,
-        color: _inkBlack,
-      );
-      totalHeight += 4.0 + captionParagraph.height.ceilToDouble();
-    }
+    try {
+      if (node.caption != null && node.caption!.trim().isNotEmpty) {
+        final dir = _resolveDirection(
+          node.caption!,
+          null,
+          style.defaultDirection,
+        );
+        captionParagraph = _buildParagraph(
+          text: node.caption!,
+          style: style,
+          direction: dir,
+          align: ReceiptTextAlign.center,
+          maxWidth: maxWidth,
+          fontSizeDelta: -3.0,
+          bold: false,
+          underline: false,
+          color: _inkBlack,
+        );
+        totalHeight += 4.0 + captionParagraph.height.ceilToDouble();
+      }
 
-    if (canvas != null) {
-      final paint = ui.Paint()..color = _inkBlack;
-      final quietPx = (node.quietZoneModules * modulePx).toDouble();
-      final modSizeDouble = modulePx.toDouble();
+      if (canvas != null) {
+        final paint = ui.Paint()..color = _inkBlack;
+        final quietPx = (safeQuiet * modulePx).toDouble();
+        final modSizeDouble = modulePx.toDouble();
 
-      for (var row = 0; row < matrix.size; row++) {
-        final y = topY + quietPx + (row * modulePx);
-        var runStart = -1;
-        for (var col = 0; col <= matrix.size; col++) {
-          final dark = col < matrix.size && matrix.isDark(row, col);
-          if (dark && runStart == -1) {
-            runStart = col;
-          } else if (!dark && runStart != -1) {
-            final x = boxX + quietPx + (runStart * modulePx);
-            final w = ((col - runStart) * modulePx).toDouble();
-            canvas.drawRect(ui.Rect.fromLTWH(x, y, w, modSizeDouble), paint);
-            runStart = -1;
+        for (var row = 0; row < matrix.size; row++) {
+          final y = topY + quietPx + (row * modulePx);
+          var runStart = -1;
+          for (var col = 0; col <= matrix.size; col++) {
+            final dark = col < matrix.size && matrix.isDark(row, col);
+            if (dark && runStart == -1) {
+              runStart = col;
+            } else if (!dark && runStart != -1) {
+              final x = boxX + quietPx + (runStart * modulePx);
+              final w = ((col - runStart) * modulePx).toDouble();
+              canvas.drawRect(ui.Rect.fromLTWH(x, y, w, modSizeDouble), paint);
+              runStart = -1;
+            }
           }
         }
-      }
 
-      if (captionParagraph != null) {
-        canvas.drawParagraph(
-          captionParagraph,
-          ui.Offset(leftX, topY + qrBoxPx + 4.0),
-        );
+        if (captionParagraph != null) {
+          canvas.drawParagraph(
+            captionParagraph,
+            ui.Offset(leftX, topY + qrBoxPx + 4.0),
+          );
+        }
       }
+      return totalHeight;
+    } finally {
+      captionParagraph?.dispose();
     }
-    return totalHeight;
+  }
+
+  double _renderFallbackDiagnosticBox({
+    required String label,
+    required ReceiptStyle style,
+    required double leftX,
+    required double topY,
+    required double maxWidth,
+    required ui.Canvas? canvas,
+  }) {
+    final p = _buildParagraph(
+      text: label,
+      style: style,
+      direction: ui.TextDirection.ltr,
+      align: ReceiptTextAlign.center,
+      maxWidth: (maxWidth - 16).clamp(16.0, maxWidth),
+      fontSizeDelta: -3.0,
+      bold: true,
+      underline: false,
+      color: _inkBlack,
+      maxLines: 2,
+    );
+    try {
+      final boxH = (p.height + 16.0).ceilToDouble();
+      if (canvas != null) {
+        canvas
+          ..drawRect(
+            ui.Rect.fromLTWH(leftX + 0.5, topY + 0.5, maxWidth - 1, boxH - 1),
+            ui.Paint()
+              ..color = _inkBlack
+              ..style = ui.PaintingStyle.stroke
+              ..strokeWidth = 1.0,
+          )
+          ..drawParagraph(p, ui.Offset(leftX + 8.0, topY + 8.0));
+      }
+      return boxH;
+    } finally {
+      p.dispose();
+    }
   }
 
   double _renderImageNode(
@@ -834,8 +1045,6 @@ class ReceiptCanvasRenderer {
           ui.Paint()..filterQuality = ui.FilterQuality.medium,
         );
       } else {
-        // Synchronous first-frame fallback for CustomPainter previews before
-        // async ui.Image cache warm-up completes.
         _paintRgbaBufferSynchronously(
           canvas: canvas,
           node: node,
@@ -927,7 +1136,8 @@ class ReceiptCanvasRenderer {
     final normalizedText = style.normalizeWesternDigits
         ? WesternDigitsNormalizer.normalize(text)
         : text;
-    final effectiveSize = (style.baseFontSize + fontSizeDelta).clamp(9.0, 96.0);
+    final safeDelta = fontSizeDelta.isFinite ? fontSizeDelta : 0.0;
+    final effectiveSize = (style.baseFontSize + safeDelta).clamp(9.0, 96.0);
     final uiAlign = switch (align) {
       ReceiptTextAlign.start => ui.TextAlign.start,
       ReceiptTextAlign.center => ui.TextAlign.center,

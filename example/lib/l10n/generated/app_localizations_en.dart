@@ -136,6 +136,12 @@ class ExampleLocalizationsEn extends ExampleLocalizations {
   String get closeButton => 'Close';
 
   @override
+  String get copyButton => 'Copy';
+
+  @override
+  String get copiedToast => 'Copied to clipboard.';
+
+  @override
   String get invalidJsonBanner =>
       'Invalid JSON schema — fix syntax to update live preview.';
 }

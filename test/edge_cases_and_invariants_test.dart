@@ -291,7 +291,7 @@ void main() {
     );
 
     testWidgets(
-      'ThermalReceiptPreview announces empty document without delegate',
+      'ThermalReceiptPreview announces empty document in English default without delegate',
       (tester) async {
         await tester.pumpWidget(
           const Directionality(
@@ -304,6 +304,78 @@ void main() {
           ),
         );
         expect(find.bySemanticsLabel('Empty receipt document'), findsOneWidget);
+      },
+    );
+
+    test('enforces DoS memory bounds on oversized images, spacers, and JSON node lists', () {
+      expect(
+        () => ReceiptImageNode(
+          width: 5000,
+          height: 10,
+          rgbaBytes: Uint8List(5000 * 10 * 4),
+        ),
+        throwsRangeError,
+      );
+      expect(() => ReceiptSpacerNode(double.infinity), throwsRangeError);
+      expect(() => ReceiptSpacerNode(9000), throwsRangeError);
+
+      final hugeNodes = List<Map<String, Object?>>.filled(
+        ReceiptDocument.maxNodes + 1,
+        const <String, Object?>{'type': 'spacer', 'heightPx': 4},
+      );
+      expect(
+        () => ReceiptDocument.fromJson(<String, Object?>{'nodes': hugeNodes}),
+        throwsFormatException,
+      );
+    });
+
+    testWidgets(
+      'rasterizes ultra-tall >2048px supermarket receipts via bounded GPU tiles and handles malformed barcodes gracefully',
+      (tester) async {
+        final builder = ReceiptDocumentBuilder(paper: PaperRollSpec.mm58)
+          ..heading('SUPERMARKET 100-ITEM AUDIT');
+        for (var i = 1; i <= 75; i++) {
+          builder.bidiRow(
+            leftText: '$i. Organic Milk',
+            centerText: '12.50',
+            rightText: '$i. حليب عضوي',
+          );
+        }
+        // Append an invalid EAN-13 to verify POS-safe fallback box (strictEncoding: false):
+        builder
+          ..barcode('123', symbology: ReceiptBarcodeSymbology.ean13)
+          ..heading('END OF TALL RECEIPT');
+
+        final tallDoc = builder.build();
+        final res = await tester.runAsync(
+          () => const ReceiptCanvasRenderer().render(tallDoc),
+        );
+        expect(res, isNotNull);
+        expect(res!.layoutMetrics.heightPx, greaterThan(2200));
+
+        // Verify ESC/POS bit-for-bit reconstruction across tiled output:
+        final inspected = EscPosEncoder.inspectStream(
+          res.escPosBytes,
+          reconstructRaster: true,
+        );
+        expect(inspected.rasterWidthPx, 384);
+        expect(
+          inspected.reconstructedRaster!.packedBits,
+          res.monochromeRaster.trimTrailingBlankRows().packedBits,
+        );
+
+        // Verify strictEncoding: true rethrows FormatException on invalid EAN-13:
+        final strictFuture = tester.runAsync(() async {
+          Object? caught;
+          try {
+            await const ReceiptCanvasRenderer(strictEncoding: true)
+                .render(tallDoc);
+          } on Object catch (e) {
+            caught = e;
+          }
+          return caught;
+        });
+        expect(await strictFuture, isA<FormatException>());
       },
     );
   });

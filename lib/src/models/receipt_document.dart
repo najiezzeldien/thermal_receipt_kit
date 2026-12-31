@@ -18,6 +18,8 @@ class ReceiptDocument {
   });
 
   /// Deserializes a [ReceiptDocument] from a JSON map.
+  ///
+  /// Throws a [FormatException] if the `'nodes'` list exceeds [maxNodes].
   factory ReceiptDocument.fromJson(Map<String, Object?> json) {
     final paperRaw = json['paper'];
     final paper = paperRaw is Map<Object?, Object?>
@@ -34,6 +36,12 @@ class ReceiptDocument {
         : const ReceiptStyle();
 
     final nodesRaw = json['nodes'];
+    if (nodesRaw is List && nodesRaw.length > maxNodes) {
+      throw FormatException(
+        'ReceiptDocument JSON contains ${nodesRaw.length} nodes, '
+        'exceeding maxNodes ($maxNodes).',
+      );
+    }
     final nodes = nodesRaw is List
         ? nodesRaw
               .whereType<Map<Object?, Object?>>()
@@ -50,7 +58,8 @@ class ReceiptDocument {
 
   /// Parses a [ReceiptDocument] from a UTF-8 JSON [source] string.
   ///
-  /// Throws a [FormatException] if [source] is not a JSON object.
+  /// Throws a [FormatException] if [source] is not a JSON object or exceeds
+  /// [maxNodes].
   factory ReceiptDocument.fromJsonString(String source) {
     final decoded = jsonDecode(source);
     if (decoded is! Map<Object?, Object?>) {
@@ -62,6 +71,9 @@ class ReceiptDocument {
       decoded.map((k, v) => MapEntry(k.toString(), v)),
     );
   }
+
+  /// Maximum node count accepted from untrusted JSON payloads (`2000`).
+  static const int maxNodes = 2000;
 
   /// Physical and pixel dimensions of the target thermal paper roll.
   final PaperRollSpec paper;

@@ -4,12 +4,17 @@ import 'dart:ui' show TextDirection;
 
 import 'package:thermal_receipt_kit/thermal_receipt_kit.dart';
 
-/// Pre-builtClean-Room showcase receipt generators for the interactive studio.
+/// Pre-built Clean-Room showcase receipt generators for the interactive studio.
 abstract final class DemoReceipts {
-  /// Generates a smooth radial grayscale coffee-roastery emblem (`96x96` RGBA)
-  /// to showcase the visual difference between Threshold, Atkinson,
+  static final Uint8List _cachedEmblem96 = _generateRoasteryEmblemRgba(96);
+
+  /// Returns a smooth radial grayscale coffee-roastery emblem (`RGBA`)
+  /// showcasing the visual difference between Threshold, Atkinson,
   /// Floyd-Steinberg, and Ordered Bayer 1-bit thermal halftoning.
-  static Uint8List buildRoasteryEmblemRgba({int size = 96}) {
+  static Uint8List buildRoasteryEmblemRgba({int size = 96}) =>
+      size == 96 ? _cachedEmblem96 : _generateRoasteryEmblemRgba(size);
+
+  static Uint8List _generateRoasteryEmblemRgba(int size) {
     final bytes = Uint8List(size * size * 4);
     final center = (size - 1) / 2.0;
     final maxR = center;

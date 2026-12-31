@@ -84,5 +84,7 @@
     }
   },
   "closeButton": "إغلاق",
+  "copyButton": "نسخ",
+  "copiedToast": "تم النسخ إلى الحافظة.",
   "invalidJsonBanner": "صيغة JSON غير صالحة — صحّح الصيغة لتحديث المعاينة الحية."
 }

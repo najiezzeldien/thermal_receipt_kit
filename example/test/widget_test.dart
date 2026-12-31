@@ -20,16 +20,21 @@ void main() {
       ];
 
       tester.view.devicePixelRatio = 1.0;
+      // Simulate an Arabic host OS locale to verify English remains the strict boot default:
+      tester.platformDispatcher.localesTestValue = const <Locale>[Locale('ar')];
       addTearDown(() {
         tester.view.resetPhysicalSize();
         tester.view.resetDevicePixelRatio();
+        tester.platformDispatcher.clearLocalesTestValue();
       });
 
       tester.view.physicalSize = const Size(1280, 900);
       await tester.pumpWidget(const ThermalReceiptStudioApp());
       await tester.pump();
 
+      // Boots strictly in English (LTR) default even when host OS locale is 'ar':
       expect(find.text('thermal_receipt_kit Studio'), findsOneWidget);
+      expect(find.text('العربية'), findsOneWidget);
 
       for (final size in viewports) {
         tester.view.physicalSize = size;

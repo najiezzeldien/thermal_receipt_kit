@@ -136,6 +136,12 @@ class ExampleLocalizationsAr extends ExampleLocalizations {
   String get closeButton => 'إغلاق';
 
   @override
+  String get copyButton => 'نسخ';
+
+  @override
+  String get copiedToast => 'تم النسخ إلى الحافظة.';
+
+  @override
   String get invalidJsonBanner =>
       'صيغة JSON غير صالحة — صحّح الصيغة لتحديث المعاينة الحية.';
 }
