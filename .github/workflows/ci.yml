@@ -24,5 +24,11 @@ jobs:
         run: flutter analyze --fatal-infos
       - name: Run unit and widget tests with coverage
         run: flutter test --coverage
+      - name: Analyze and test example Studio app
+        working-directory: example
+        run: |
+          flutter pub get
+          flutter analyze --fatal-infos
+          flutter test
       - name: Verify pub.dev publish readiness
         run: flutter pub publish --dry-run

@@ -10,6 +10,7 @@ import '../models/receipt_image_node.dart';
 import '../raster/dithering_mode.dart';
 import '../raster/receipt_canvas_renderer.dart';
 import '../raster/receipt_layout_metrics.dart';
+import '../raster/receipt_render_result.dart';
 
 /// Responsive POS thermal paper roll preview widget supporting instant vector
 /// rendering, memoized layout metrics, and live 1-bit monochrome thermal dot
@@ -28,6 +29,7 @@ class ThermalReceiptPreview extends StatefulWidget {
     this.enableInteractiveZoom = false,
     this.maxZoomScale = 4.0,
     this.renderer = const ReceiptCanvasRenderer(),
+    this.precomputedRenderResult,
   });
 
   /// Declarative receipt document to measure and preview.
@@ -64,6 +66,15 @@ class ThermalReceiptPreview extends StatefulWidget {
   /// Renderer used to measure and paint [document].
   final ReceiptCanvasRenderer renderer;
 
+  /// Optional precomputed [ReceiptRenderResult] for [document] matching
+  /// [ditheringMode] and [thresholdLuminance].
+  ///
+  /// When supplied by a host POS screen or workbench that already rendered the
+  /// receipt for `ESC/POS` transmission or diagnostics, [ThermalReceiptPreview]
+  /// reuses its 1-bit `monochromeRaster` directly without performing a second
+  /// canvas rasterization pass.
+  final ReceiptRenderResult? precomputedRenderResult;
+
   @override
   State<ThermalReceiptPreview> createState() => _ThermalReceiptPreviewState();
 }
@@ -89,12 +100,18 @@ class _ThermalReceiptPreviewState extends State<ThermalReceiptPreview> {
         oldWidget.renderer != widget.renderer;
     if (docOrRendererChanged) {
       _cachedMetrics = widget.renderer.measure(widget.document);
+      _disposeSimulatedImage();
+      _disposeVectorImages();
     }
     final simChanged =
         docOrRendererChanged ||
         oldWidget.simulateThermalDithering != widget.simulateThermalDithering ||
         oldWidget.ditheringMode != widget.ditheringMode ||
-        oldWidget.thresholdLuminance != widget.thresholdLuminance;
+        oldWidget.thresholdLuminance != widget.thresholdLuminance ||
+        (widget.simulateThermalDithering &&
+            oldWidget.precomputedRenderResult !=
+                widget.precomputedRenderResult &&
+            widget.precomputedRenderResult != null);
     if (simChanged) {
       _refreshAssets();
     }
@@ -134,29 +151,41 @@ class _ThermalReceiptPreviewState extends State<ThermalReceiptPreview> {
 
   Future<void> _warmVectorImages(int token) async {
     final decoded = <int, ui.Image>{};
-    for (var i = 0; i < widget.document.nodes.length; i++) {
-      final node = widget.document.nodes[i];
-      if (node is ReceiptImageNode) {
-        final completer = Completer<ui.Image>();
-        ui.decodeImageFromPixels(
-          node.rgbaBytes,
-          node.width,
-          node.height,
-          ui.PixelFormat.rgba8888,
-          completer.complete,
-        );
-        final img = await completer.future;
-        if (!mounted || token != _generation) {
-          img.dispose();
-          for (final prev in decoded.values) {
-            prev.dispose();
+    try {
+      for (var i = 0; i < widget.document.nodes.length; i++) {
+        final node = widget.document.nodes[i];
+        if (node is ReceiptImageNode) {
+          final completer = Completer<ui.Image>();
+          ui.decodeImageFromPixels(
+            node.rgbaBytes,
+            node.width,
+            node.height,
+            ui.PixelFormat.rgba8888,
+            completer.complete,
+          );
+          final img = await completer.future;
+          if (!mounted || token != _generation) {
+            img.dispose();
+            for (final prev in decoded.values) {
+              prev.dispose();
+            }
+            return;
           }
-          return;
+          decoded[i] = img;
         }
-        decoded[i] = img;
       }
+    } on Object {
+      for (final prev in decoded.values) {
+        prev.dispose();
+      }
+      rethrow;
     }
-    if (decoded.isEmpty) return;
+    if (decoded.isEmpty) {
+      if (_decodedVectorImages.isNotEmpty) {
+        setState(_disposeVectorImages);
+      }
+      return;
+    }
     setState(() {
       _disposeVectorImages();
       _decodedVectorImages = decoded;
@@ -164,14 +193,21 @@ class _ThermalReceiptPreviewState extends State<ThermalReceiptPreview> {
   }
 
   Future<void> _computeThermalSimulation(int token) async {
-    final result = await widget.renderer.render(
-      widget.document,
-      options: EscPosPrintOptions(
-        ditheringMode: widget.ditheringMode,
-        thresholdLuminance: widget.thresholdLuminance,
-        trimTrailingBlankRows: false,
-      ),
-    );
+    final precomputed = widget.precomputedRenderResult;
+    final canReusePrecomputed =
+        precomputed != null &&
+        precomputed.monochromeRaster.width == _cachedMetrics.widthPx &&
+        precomputed.monochromeRaster.height == _cachedMetrics.heightPx;
+    final result = canReusePrecomputed
+        ? precomputed
+        : await widget.renderer.render(
+            widget.document,
+            options: EscPosPrintOptions(
+              ditheringMode: widget.ditheringMode,
+              thresholdLuminance: widget.thresholdLuminance,
+              trimTrailingBlankRows: false,
+            ),
+          );
     if (!mounted || token != _generation) return;
 
     final previewBitmap = result.monochromeRaster.toRgbaPreviewBitmap();

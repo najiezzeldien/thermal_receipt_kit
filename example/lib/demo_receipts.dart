@@ -86,7 +86,7 @@ abstract final class DemoReceipts {
             fontSizeDelta: -2,
           )
           ..text(
-            'VAT / الرقم الضريبي: 300123456700003',
+            'VAT No: 300123456700003 • الرقم الضريبي',
             align: ReceiptTextAlign.center,
             fontSizeDelta: -2,
           )

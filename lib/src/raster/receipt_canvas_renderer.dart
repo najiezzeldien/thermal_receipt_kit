@@ -157,6 +157,10 @@ class ReceiptCanvasRenderer {
         if (byteData == null) {
           throw StateError('Failed to extract raw RGBA bytes from ui.Image.');
         }
+        if (byteData.offsetInBytes == 0 &&
+            byteData.lengthInBytes == byteData.buffer.lengthInBytes) {
+          return byteData.buffer.asUint8List();
+        }
         return Uint8List.fromList(
           byteData.buffer.asUint8List(
             byteData.offsetInBytes,
@@ -243,21 +247,28 @@ class ReceiptCanvasRenderer {
     ReceiptDocument document,
   ) async {
     final result = <int, ui.Image>{};
-    for (var i = 0; i < document.nodes.length; i++) {
-      final node = document.nodes[i];
-      if (node is ReceiptImageNode) {
-        final completer = Completer<ui.Image>();
-        ui.decodeImageFromPixels(
-          node.rgbaBytes,
-          node.width,
-          node.height,
-          ui.PixelFormat.rgba8888,
-          completer.complete,
-        );
-        result[i] = await completer.future;
+    try {
+      for (var i = 0; i < document.nodes.length; i++) {
+        final node = document.nodes[i];
+        if (node is ReceiptImageNode) {
+          final completer = Completer<ui.Image>();
+          ui.decodeImageFromPixels(
+            node.rgbaBytes,
+            node.width,
+            node.height,
+            ui.PixelFormat.rgba8888,
+            completer.complete,
+          );
+          result[i] = await completer.future;
+        }
       }
+      return result;
+    } on Object {
+      for (final image in result.values) {
+        image.dispose();
+      }
+      rethrow;
     }
-    return result;
   }
 
   ReceiptLayoutMetrics _layoutAndOptionallyPaint(
@@ -1144,6 +1155,7 @@ class ReceiptCanvasRenderer {
       ReceiptTextAlign.end => ui.TextAlign.end,
     };
 
+    final safeMaxLines = maxLines != null && maxLines > 0 ? maxLines : null;
     final builder =
         ui.ParagraphBuilder(
             ui.ParagraphStyle(
@@ -1153,8 +1165,8 @@ class ReceiptCanvasRenderer {
               fontSize: effectiveSize,
               height: style.lineHeight,
               fontWeight: bold ? ui.FontWeight.w700 : ui.FontWeight.w400,
-              maxLines: maxLines,
-              ellipsis: maxLines != null ? '…' : null,
+              maxLines: safeMaxLines,
+              ellipsis: safeMaxLines != null ? '…' : null,
             ),
           )
           ..pushStyle(

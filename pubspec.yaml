@@ -2,7 +2,7 @@ name: thermal_receipt_kit
 description: >-
   Codepage-free multilingual (LTR, RTL, Dual-Language BiDi, Unicode) thermal
   POS receipt canvas renderer, 1-bit ditherer, and chunked ESC/POS engine.
-version: 1.0.0
+version: 1.0.1
 homepage: https://github.com/najiezzeldien/thermal_receipt_kit
 repository: https://github.com/najiezzeldien/thermal_receipt_kit
 issue_tracker: https://github.com/najiezzeldien/thermal_receipt_kit/issues

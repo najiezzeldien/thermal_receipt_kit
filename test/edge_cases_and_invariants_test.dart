@@ -327,7 +327,118 @@ void main() {
         () => ReceiptDocument.fromJson(<String, Object?>{'nodes': hugeNodes}),
         throwsFormatException,
       );
+
+      // Untrusted JSON values for dpi, padding, fontSize, spacing, and maxLines=0 are clamped safely:
+      final sanitizedDoc = ReceiptDocument.fromJson(const <String, Object?>{
+        'paper': <String, Object?>{
+          'printableWidthPx': 384,
+          'dpi': -50,
+          'horizontalMarginPx': 9999,
+          'verticalPaddingPx': 999999999,
+        },
+        'style': <String, Object?>{
+          'baseFontSize': 2,
+          'lineHeight': 0.1,
+          'columnGapPx': -20,
+          'itemSpacingPx': 9999999,
+        },
+        'nodes': <Map<String, Object?>>[
+          <String, Object?>{'type': 'text', 'text': 'Safe', 'maxLines': 0},
+        ],
+      });
+      expect(sanitizedDoc.paper.dpi, 72);
+      expect(sanitizedDoc.paper.verticalPaddingPx, 512);
+      expect(sanitizedDoc.style.baseFontSize, 10.0);
+      expect(sanitizedDoc.style.itemSpacingPx, 256.0);
+      final textNode = sanitizedDoc.nodes.single as ReceiptTextNode;
+      expect(textNode.maxLines, isNull);
     });
+
+    test('CallbackPrinterTransport resets connection state on mid-stream error so next job reconnects', () async {
+      var connectCalls = 0;
+      var failWrite = true;
+      final transport = CallbackPrinterTransport(
+        id: 'tcp-9100',
+        displayName: 'TCP 9100',
+        onConnect: () async => connectCalls++,
+        onSendChunk: (_) async {
+          if (failWrite) {
+            throw StateError('Broken TCP pipe');
+          }
+        },
+      );
+
+      await expectLater(
+        () => transport.sendBytes(Uint8List.fromList(const <int>[0x1B, 0x40])),
+        throwsStateError,
+      );
+      expect(transport.isConnected, isFalse);
+      expect(connectCalls, 1);
+
+      failWrite = false;
+      final sent = await transport.sendBytes(
+        Uint8List.fromList(const <int>[0x1B, 0x40]),
+      );
+      expect(sent, 1);
+      expect(connectCalls, 2);
+      expect(transport.isConnected, isTrue);
+    });
+
+    testWidgets(
+      'ThermalReceiptPreview releases vector images on document switch and reuses precomputedRenderResult',
+      (tester) async {
+        final logoBytes = Uint8List.fromList(List<int>.filled(4 * 4 * 4, 40));
+        final docWithLogo =
+            (ReceiptDocumentBuilder(paper: PaperRollSpec.mm58)
+                  ..image(width: 4, height: 4, rgbaBytes: logoBytes)
+                  ..heading('WITH LOGO'))
+                .build();
+        final docNoLogo = (ReceiptDocumentBuilder(
+          paper: PaperRollSpec.mm58,
+        )..heading('NO LOGO')).build();
+
+        await tester.pumpWidget(
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: ThermalReceiptPreview(
+              document: docWithLogo,
+              simulateThermalDithering: false,
+            ),
+          ),
+        );
+        await tester.pump();
+
+        // Transition to a document with zero images -> disposes previous vector image cleanly:
+        await tester.pumpWidget(
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: ThermalReceiptPreview(
+              document: docNoLogo,
+              simulateThermalDithering: false,
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+
+        // Reuse precomputedRenderResult in 1-bit simulation mode:
+        final precomputed = await tester.runAsync(
+          () => const ReceiptCanvasRenderer().render(docNoLogo),
+        );
+        await tester.pumpWidget(
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: ThermalReceiptPreview(
+              document: docNoLogo,
+              simulateThermalDithering: true,
+              precomputedRenderResult: precomputed,
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 20));
+        expect(tester.takeException(), isNull);
+      },
+    );
 
     testWidgets(
       'rasterizes ultra-tall >2048px supermarket receipts via bounded GPU tiles and handles malformed barcodes gracefully',

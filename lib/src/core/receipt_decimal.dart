@@ -13,8 +13,14 @@ class ReceiptDecimal implements Comparable<ReceiptDecimal> {
   const ReceiptDecimal._(this._unscaled, this._scale);
 
   /// Creates an exact decimal from an integer [value].
-  factory ReceiptDecimal.fromInt(int value) =>
-      ReceiptDecimal._(BigInt.from(value), 0);
+  ///
+  /// Throws an [ArgumentError] on Web JS runtimes if [value] is non-finite.
+  factory ReceiptDecimal.fromInt(int value) {
+    if (!value.isFinite) {
+      throw ArgumentError.value(value, 'value', 'Must be a finite integer.');
+    }
+    return ReceiptDecimal._(BigInt.from(value), 0);
+  }
 
   /// Creates a decimal from [unscaled] minor units and a non-negative [scale].
   ///
@@ -76,10 +82,10 @@ class ReceiptDecimal implements Comparable<ReceiptDecimal> {
   static ReceiptDecimal? tryParse(Object? input) {
     if (input == null) return null;
     if (input is ReceiptDecimal) return input;
-    if (input is int) return ReceiptDecimal.fromInt(input);
     if (input is BigInt) return ReceiptDecimal._(input, 0);
-    if (input is double) {
-      if (input.isNaN || input.isInfinite) return null;
+    if (input is num) {
+      if (!input.isFinite) return null;
+      if (input is int) return ReceiptDecimal.fromInt(input);
       return tryParse(input.toString());
     }
 

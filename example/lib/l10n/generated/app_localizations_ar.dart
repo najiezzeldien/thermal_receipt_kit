@@ -23,16 +23,16 @@ class ExampleLocalizationsAr extends ExampleLocalizations {
   String get toggleThemeTooltip => 'تبديل الوضع الفاتح / الداكن';
 
   @override
-  String get tabBidiPos => 'فاتورة BiDi مزدوجة';
+  String get tabBidiPos => 'فاتورة BiDi';
 
   @override
-  String get tabTlvInvoice => 'الضريبة وTLV QR';
+  String get tabTlvInvoice => 'الضريبة و QR';
 
   @override
-  String get tabGlobalUnicode => 'لغات Unicode العالمية';
+  String get tabGlobalUnicode => 'لغات عالمية';
 
   @override
-  String get tabJsonPlayground => 'ملعب JSON وESC/POS';
+  String get tabJsonPlayground => 'مخطط JSON';
 
   @override
   String get paperRollLabel => 'مقاس الورق';

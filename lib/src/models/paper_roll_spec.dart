@@ -103,18 +103,25 @@ class PaperRollSpec {
     if (widthPx < 64 || widthPx > 4096) {
       throw RangeError.range(widthPx, 64, 4096, 'printableWidthPx');
     }
+    final rawDpi = (json['dpi'] as num?)?.toInt() ?? base?.dpi ?? 203;
+    final safeDpi = rawDpi.clamp(72, 1200);
+    final maxMargin = ((widthPx ~/ 2) - 16).clamp(0, 1024);
+    final rawMargin =
+        (json['horizontalMarginPx'] as num?)?.toInt() ??
+        base?.horizontalMarginPx ??
+        16;
+    final safeMargin = rawMargin.clamp(0, maxMargin);
+    final rawVerticalPad =
+        (json['verticalPaddingPx'] as num?)?.toInt() ??
+        base?.verticalPaddingPx ??
+        18;
+    final safeVerticalPad = rawVerticalPad.clamp(0, 512);
     return PaperRollSpec.custom(
       width: base?.width ?? PaperRollWidth.custom,
       printableWidthPx: widthPx,
-      dpi: (json['dpi'] as num?)?.toInt() ?? base?.dpi ?? 203,
-      horizontalMarginPx:
-          (json['horizontalMarginPx'] as num?)?.toInt() ??
-          base?.horizontalMarginPx ??
-          16,
-      verticalPaddingPx:
-          (json['verticalPaddingPx'] as num?)?.toInt() ??
-          base?.verticalPaddingPx ??
-          18,
+      dpi: safeDpi,
+      horizontalMarginPx: safeMargin,
+      verticalPaddingPx: safeVerticalPad,
     );
   }
 

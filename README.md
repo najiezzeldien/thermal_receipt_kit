@@ -40,7 +40,7 @@ Add `thermal_receipt_kit` to your `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  thermal_receipt_kit: ^1.0.0
+  thermal_receipt_kit: ^1.0.1
 ```
 
 Optionally register `ThermalReceiptLocalizationsDelegate.delegate` in your app for built-in `en` / `ar` accessibility labels on `ThermalReceiptPreview`:

@@ -212,7 +212,7 @@ void main() {
             ),
           ),
         );
-        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 20));
         expect(
           find.bySemanticsLabel(
             RegExp(r'^Thermal receipt preview \(576 x \d+ px\)$'),

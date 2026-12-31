@@ -36,6 +36,12 @@ class ReceiptTextNode extends ReceiptNode {
       (value) => value.name == alignRaw,
       orElse: () => ReceiptTextAlign.start,
     );
+    final rawMaxLines = (json['maxLines'] as num?)?.toInt();
+    final safeMaxLines = rawMaxLines != null && rawMaxLines > 0
+        ? rawMaxLines
+        : null;
+    final rawPad = (json['verticalPaddingPx'] as num?)?.toDouble() ?? 2.0;
+    final safePad = rawPad.isFinite ? rawPad.clamp(0.0, 256.0) : 2.0;
     return ReceiptTextNode(
       json['text']?.toString() ?? '',
       direction: direction,
@@ -44,8 +50,8 @@ class ReceiptTextNode extends ReceiptNode {
       bold: json['bold'] as bool? ?? false,
       underline: json['underline'] as bool? ?? false,
       inverted: json['inverted'] as bool? ?? false,
-      maxLines: (json['maxLines'] as num?)?.toInt(),
-      verticalPaddingPx: (json['verticalPaddingPx'] as num?)?.toDouble() ?? 2.0,
+      maxLines: safeMaxLines,
+      verticalPaddingPx: safePad,
     );
   }
 

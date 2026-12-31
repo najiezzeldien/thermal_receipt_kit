@@ -131,6 +131,8 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
   late ReceiptDocument _memoizedActiveDocument;
   bool _jsonHasError = false;
   ReceiptRenderResult? _latestRenderResult;
+  ReceiptDocument? _latestRenderedDocument;
+  DitheringMode? _latestRenderedDithering;
   EscPosStreamInspection? _latestInspection;
   int _renderToken = 0;
 
@@ -189,10 +191,11 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
   Future<void> _refreshRenderTelemetry() async {
     final token = ++_renderToken;
     final docSnapshot = _memoizedActiveDocument;
+    final ditheringSnapshot = _ditheringMode;
     final result = await const ReceiptCanvasRenderer().render(
       docSnapshot,
       options: EscPosPrintOptions(
-        ditheringMode: _ditheringMode,
+        ditheringMode: ditheringSnapshot,
         cutMode: _cutMode,
         maxBandHeightPx: 128,
       ),
@@ -201,6 +204,8 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
     final inspection = EscPosEncoder.inspectStream(result.escPosBytes);
     setState(() {
       _latestRenderResult = result;
+      _latestRenderedDocument = docSnapshot;
+      _latestRenderedDithering = ditheringSnapshot;
       _latestInspection = inspection;
     });
   }
@@ -254,9 +259,15 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
       simulateThermalDots: _simulateThermal,
     );
     if (!mounted) return;
+    final imageProvider = MemoryImage(pngBytes);
+    await precacheImage(imageProvider, context);
+    if (!mounted) return;
     await showDialog<void>(
       context: context,
-      builder: (dialogContext) => _PngLoupeDialog(pngBytes: pngBytes),
+      builder: (dialogContext) => _PngLoupeDialog(
+        imageProvider: imageProvider,
+        byteLength: pngBytes.length,
+      ),
     );
   }
 
@@ -282,6 +293,8 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
     );
     setState(() {
       _latestRenderResult = job.renderResult;
+      _latestRenderedDocument = _memoizedActiveDocument;
+      _latestRenderedDithering = _ditheringMode;
       _latestInspection = inspection;
     });
     final bytesLabel = WesternDigitsNormalizer.normalize('${job.bytesSent}');
@@ -413,7 +426,16 @@ class _StudioHomeScreenState extends State<_StudioHomeScreen> {
                           jsonController: _jsonController,
                           jsonHasError: _jsonHasError,
                           latestResult: _latestRenderResult,
+                          matchingPrecomputedResult:
+                              identical(
+                                    _latestRenderedDocument,
+                                    _memoizedActiveDocument,
+                                  ) &&
+                                  _latestRenderedDithering == _ditheringMode
+                              ? _latestRenderResult
+                              : null,
                           latestInspection: _latestInspection,
+                          onOpenPngLoupe: _openPngLoupeDialog,
                           onCutChanged: (cut) {
                             setState(() => _cutMode = cut);
                             unawaited(_refreshRenderTelemetry());
@@ -524,12 +546,17 @@ class _StudioWorkbenchControlBar extends StatelessWidget {
                 value: PaperRollWidth.mm80,
                 label: Text('80mm'),
               ),
+              ButtonSegment<PaperRollWidth>(
+                value: PaperRollWidth.mm112,
+                label: Text('112mm'),
+              ),
             ],
             selected: <PaperRollWidth>{selectedWidth},
             onSelectionChanged: (selection) {
               final next = switch (selection.first) {
                 PaperRollWidth.mm58 => PaperRollSpec.mm58,
                 PaperRollWidth.mm72 => PaperRollSpec.mm72,
+                PaperRollWidth.mm112 => PaperRollSpec.mm112,
                 _ => PaperRollSpec.mm80,
               };
               onPaperChanged(next);
@@ -617,7 +644,9 @@ class _StudioResponsiveWorkspace extends StatelessWidget {
     required this.jsonController,
     required this.jsonHasError,
     required this.latestResult,
+    required this.matchingPrecomputedResult,
     required this.latestInspection,
+    required this.onOpenPngLoupe,
     required this.onCutChanged,
     required this.onQuantityChanged,
     required this.onCurrencyChanged,
@@ -636,7 +665,9 @@ class _StudioResponsiveWorkspace extends StatelessWidget {
   final TextEditingController jsonController;
   final bool jsonHasError;
   final ReceiptRenderResult? latestResult;
+  final ReceiptRenderResult? matchingPrecomputedResult;
   final EscPosStreamInspection? latestInspection;
+  final VoidCallback onOpenPngLoupe;
   final ValueChanged<PaperCutMode> onCutChanged;
   final ValueChanged<int> onQuantityChanged;
   final ValueChanged<bool> onCurrencyChanged;
@@ -654,7 +685,9 @@ class _StudioResponsiveWorkspace extends StatelessWidget {
         simulateThermal: simulateThermal,
         ditheringMode: ditheringMode,
         latestResult: latestResult,
+        matchingPrecomputedResult: matchingPrecomputedResult,
         scrollable: isTwoColumn,
+        onTapPreview: isTwoColumn ? null : onOpenPngLoupe,
       );
 
       final inspector = _SideInspectorPanel(
@@ -707,14 +740,18 @@ class _ThermalPaperDraftingStage extends StatelessWidget {
     required this.simulateThermal,
     required this.ditheringMode,
     required this.latestResult,
+    required this.matchingPrecomputedResult,
     required this.scrollable,
+    this.onTapPreview,
   });
 
   final ReceiptDocument document;
   final bool simulateThermal;
   final DitheringMode ditheringMode;
   final ReceiptRenderResult? latestResult;
+  final ReceiptRenderResult? matchingPrecomputedResult;
   final bool scrollable;
+  final VoidCallback? onTapPreview;
 
   @override
   Widget build(BuildContext context) {
@@ -734,6 +771,21 @@ class _ThermalPaperDraftingStage extends StatelessWidget {
       '\u2066${document.paper.printableWidthPx}\u2069',
       '\u2066${heightPx > 0 ? '$heightPx' : '...'}\u2069',
       '\u2066${document.paper.dpi}\u2069',
+    );
+
+    final previewMaxWidth = switch (document.paper.width) {
+      PaperRollWidth.mm58 => 300.0,
+      PaperRollWidth.mm72 => 375.0,
+      PaperRollWidth.mm112 => 520.0,
+      _ => document.paper.printableWidthPx <= 400 ? 310.0 : 420.0,
+    };
+    final previewWidget = ThermalReceiptPreview(
+      document: document,
+      simulateThermalDithering: simulateThermal,
+      ditheringMode: ditheringMode,
+      enableInteractiveZoom: scrollable,
+      maxDisplayWidth: previewMaxWidth,
+      precomputedRenderResult: matchingPrecomputedResult,
     );
 
     final content = Column(
@@ -758,13 +810,10 @@ class _ThermalPaperDraftingStage extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 16),
-        ThermalReceiptPreview(
-          document: document,
-          simulateThermalDithering: simulateThermal,
-          ditheringMode: ditheringMode,
-          enableInteractiveZoom: scrollable,
-          maxDisplayWidth: document.paper.printableWidthPx <= 400 ? 310 : 420,
-        ),
+        if (onTapPreview != null)
+          GestureDetector(onTap: onTapPreview, child: previewWidget)
+        else
+          previewWidget,
         const SizedBox(height: 12),
         Text(
           loc.zoomHintLabel,
@@ -1291,28 +1340,36 @@ class _EscPosHexSummaryCard extends StatelessWidget {
 }
 
 class _PngLoupeDialog extends StatelessWidget {
-  const _PngLoupeDialog({required this.pngBytes});
+  const _PngLoupeDialog({
+    required this.imageProvider,
+    required this.byteLength,
+  });
 
-  final Uint8List pngBytes;
+  final ImageProvider<Object> imageProvider;
+  final int byteLength;
 
   @override
   Widget build(BuildContext context) {
     final loc = ExampleLocalizations.of(context)!;
+    final viewport = MediaQuery.sizeOf(context);
+    final dialogWidth = (viewport.width - 48).clamp(200.0, 480.0);
+    final dialogHeight = (viewport.height * 0.66).clamp(180.0, 540.0);
+
     return AlertDialog(
       title: Text(
-        loc.pngDialogTitle('${pngBytes.length}'),
+        loc.pngDialogTitle('$byteLength'),
         style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
       ),
       content: SizedBox(
-        width: 460,
-        height: 520,
+        width: dialogWidth,
+        height: dialogHeight,
         child: InteractiveViewer(
           minScale: 1.0,
-          maxScale: 5.0,
-          child: SingleChildScrollView(
-            child: Image.memory(
-              pngBytes,
-              fit: BoxFit.fitWidth,
+          maxScale: 6.0,
+          child: Center(
+            child: Image(
+              image: imageProvider,
+              fit: BoxFit.contain,
               filterQuality: FilterQuality.medium,
             ),
           ),

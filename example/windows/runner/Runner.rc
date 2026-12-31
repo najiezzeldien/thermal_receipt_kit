@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "com.example" "\0"
-            VALUE "FileDescription", "thermal_receipt_kit_example" "\0"
+            VALUE "CompanyName", "Naji Ezzeldien" "\0"
+            VALUE "FileDescription", "Thermal Receipt Studio" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "thermal_receipt_kit_example" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 com.example. All rights reserved." "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 Naji Ezzeldien. All rights reserved." "\0"
             VALUE "OriginalFilename", "thermal_receipt_kit_example.exe" "\0"
-            VALUE "ProductName", "thermal_receipt_kit_example" "\0"
+            VALUE "ProductName", "Thermal Receipt Studio" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

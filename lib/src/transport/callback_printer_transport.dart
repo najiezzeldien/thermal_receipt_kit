@@ -55,13 +55,22 @@ class CallbackPrinterTransport implements ThermalPrinterTransport {
       payload,
       mtuBytes: mtuBytes,
     );
-    for (var i = 0; i < frames.length; i++) {
-      await _onSendChunk(frames[i]);
-      if (interFrameDelay > Duration.zero && i + 1 < frames.length) {
-        await Future<void>.delayed(interFrameDelay);
+    try {
+      for (var i = 0; i < frames.length; i++) {
+        await _onSendChunk(frames[i]);
+        if (interFrameDelay > Duration.zero && i + 1 < frames.length) {
+          await Future<void>.delayed(interFrameDelay);
+        }
       }
+      return frames.length;
+    } on Object {
+      try {
+        await disconnect();
+      } on Object {
+        _connected = false;
+      }
+      rethrow;
     }
-    return frames.length;
   }
 
   @override

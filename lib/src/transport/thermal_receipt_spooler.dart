@@ -81,15 +81,22 @@ class ThermalReceiptSpooler {
     EscPosPrintOptions options,
   ) async {
     await transport.connect();
+    var succeeded = false;
     try {
-      return await transport.sendBytes(
+      final sentFrames = await transport.sendBytes(
         bytes,
         mtuBytes: options.transportMtuBytes,
         interFrameDelay: options.interFrameDelay,
       );
+      succeeded = true;
+      return sentFrames;
     } finally {
-      if (disconnectAfterJob) {
-        await transport.disconnect();
+      if (!succeeded || disconnectAfterJob) {
+        try {
+          await transport.disconnect();
+        } on Object {
+          // Preserve primary transmission result or original I/O exception.
+        }
       }
     }
   }

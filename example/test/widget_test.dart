@@ -35,6 +35,12 @@ void main() {
       // Boots strictly in English (LTR) default even when host OS locale is 'ar':
       expect(find.text('thermal_receipt_kit Studio'), findsOneWidget);
       expect(find.text('العربية'), findsOneWidget);
+      expect(find.text('112mm'), findsOneWidget);
+
+      // Select wide 112mm roll and verify zero assertion/overflow:
+      await tester.tap(find.text('112mm'));
+      await tester.pump();
+      expect(tester.takeException(), isNull);
 
       for (final size in viewports) {
         tester.view.physicalSize = size;
@@ -54,7 +60,7 @@ void main() {
       await tester.pump();
       expect(find.text('استوديو thermal_receipt_kit'), findsOneWidget);
 
-      await tester.tap(find.text('الضريبة وTLV QR'));
+      await tester.tap(find.text('الضريبة و QR'));
       await tester.pump();
       expect(
         find.text('فاحص حقول UTF-8 TLV QR الحي (Tags 1-5)'),

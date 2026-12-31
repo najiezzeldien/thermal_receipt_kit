@@ -28,16 +28,30 @@ class ReceiptStyle {
         ? fallbackRaw.map((e) => e.toString()).toList(growable: false)
         : const <String>[];
     final dirName = json['defaultDirection']?.toString();
+    final rawFontSize = (json['baseFontSize'] as num?)?.toDouble() ?? 22.0;
+    final safeFontSize = rawFontSize.isFinite
+        ? rawFontSize.clamp(10.0, 72.0)
+        : 22.0;
+    final rawLineHeight = (json['lineHeight'] as num?)?.toDouble() ?? 1.28;
+    final safeLineHeight = rawLineHeight.isFinite
+        ? rawLineHeight.clamp(0.9, 3.0)
+        : 1.28;
+    final rawColGap = (json['columnGapPx'] as num?)?.toDouble() ?? 10.0;
+    final safeColGap = rawColGap.isFinite ? rawColGap.clamp(0.0, 128.0) : 10.0;
+    final rawItemSpacing = (json['itemSpacingPx'] as num?)?.toDouble() ?? 6.0;
+    final safeItemSpacing = rawItemSpacing.isFinite
+        ? rawItemSpacing.clamp(0.0, 256.0)
+        : 6.0;
     return ReceiptStyle(
       fontFamily: json['fontFamily']?.toString(),
       fontFamilyFallback: fallback,
-      baseFontSize: (json['baseFontSize'] as num?)?.toDouble() ?? 22.0,
-      lineHeight: (json['lineHeight'] as num?)?.toDouble() ?? 1.28,
+      baseFontSize: safeFontSize,
+      lineHeight: safeLineHeight,
       defaultDirection: dirName == 'rtl'
           ? TextDirection.rtl
           : TextDirection.ltr,
-      columnGapPx: (json['columnGapPx'] as num?)?.toDouble() ?? 10.0,
-      itemSpacingPx: (json['itemSpacingPx'] as num?)?.toDouble() ?? 6.0,
+      columnGapPx: safeColGap,
+      itemSpacingPx: safeItemSpacing,
       normalizeWesternDigits: json['normalizeWesternDigits'] as bool? ?? true,
     );
   }

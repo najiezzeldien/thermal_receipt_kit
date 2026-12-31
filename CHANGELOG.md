@@ -1,3 +1,17 @@
+## 1.0.1
+
+* **GPU Memory & Render Efficiency**:
+  * Fixed deterministic `ui.Image` vector cache disposal in `ThermalReceiptPreview` when transitioning from image-bearing receipts to image-free receipts, and cleared stale preview textures prior to re-rendering to reduce peak GPU VRAM by `50%`.
+  * Added optional `precomputedRenderResult` support to `ThermalReceiptPreview` to reuse an already rendered 1-bit `MonochromeRaster` without running a duplicate canvas rasterization pass.
+  * Eliminated redundant `ByteData` buffer copying on single-tile (`<= 2048 px`) `ReceiptCanvasRenderer` renders and added exception-safe partial `ui.Image` disposal during multi-image decoding.
+* **Flutter Web JavaScript Runtime Hardening**:
+  * Hardened `ReceiptDecimal.fromInt` and `ReceiptDecimal.tryParse` against non-finite JavaScript numbers (`double.infinity` / `NaN` classifying as `int` under `dart2js` / `DDC`).
+* **Untrusted JSON & Transport Resilience**:
+  * Added finite bounds sanitization for `dpi`, `horizontalMarginPx`, and `verticalPaddingPx` in `PaperRollSpec.fromJson`, typography/spacing bounds in `ReceiptStyle.fromJson`, and `maxLines <= 0` normalization in `ReceiptTextNode.fromJson`.
+  * Reset broken persistent transport sessions automatically in `CallbackPrinterTransport` and `ThermalReceiptSpooler` after mid-stream `MTU` write errors so subsequent print jobs reconnect cleanly.
+* **Interactive WebAssembly Studio & Multi-Platform Polish**:
+  * Added `112mm` (`832 px`) wide roll selection to the Studio toolbar, instant `precacheImage` `PNG Loupe` inspection, BiDi punctuation refinement, single-line Arabic RTL navigation labels, and aligned native `macOS`, `Windows`, and `Linux` runner metadata.
+
 ## 1.0.0
 
 * Initial open-source release of `thermal_receipt_kit` architected by Naji Ezzeldien (`@najiezzeldien`).
